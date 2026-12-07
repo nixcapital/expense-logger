@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.6.6';
+  var APP_VERSION = '2.7.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var DEFAULT_ACCOUNT_CHECKING = 'acct-checking';
@@ -1846,6 +1846,7 @@
     var added = false;
 
     recurringItems.forEach(function (rec) {
+      if (rec.paused) return;
       var already = entries.some(function (e) {
         return e.recurringId === rec.id && isSameMonth(e.ts, y, m);
       });
@@ -1853,14 +1854,16 @@
       if (today >= rec.dayOfMonth) {
         var day = Math.min(rec.dayOfMonth, daysInMonth(y, m));
         var d = new Date(y, m, day, 12, 0, 0, 0);
-        entries.push({
+        var row = {
           id: uid(),
           amount: rec.amount,
           categoryId: rec.categoryId,
           note: rec.note || '',
           ts: d.getTime(),
           recurringId: rec.id
-        });
+        };
+        if (rec.accountId) row.accountId = rec.accountId;
+        entries.push(row);
         added = true;
       }
     });
@@ -5404,14 +5407,18 @@
       html += '<div class="entry settings-inset-entry">'
         + '<div class="entry-info"><div class="top">'
         + catPillHTML(cat)
-        + '<span class="recurring-badge">Day ' + r.dayOfMonth + '</span></div>'
+        + '<span class="recurring-badge">Day ' + r.dayOfMonth + (r.paused ? ' · Paused' : '') + '</span></div>'
         + (r.note ? '<div class="note">' + escHtml(r.note) + '</div>' : '')
         + '</div><div class="entry-right">'
         + '<span class="entry-amt">' + fmtMoneyDisplay(r.amount) + '</span>'
+        + '<button class="link-btn" data-edit-rec="' + escHtml(r.id) + '" type="button">Edit</button>'
         + '<button class="del-btn" data-del-rec="' + escHtml(r.id) + '" type="button">✕</button>'
         + '</div></div>';
     });
     $recurringList.innerHTML = html;
+    Array.prototype.forEach.call($recurringList.querySelectorAll('[data-edit-rec]'), function (btn) {
+      btn.addEventListener('click', function () { openRecurringEdit(btn.dataset.editRec); });
+    });
     Array.prototype.forEach.call($recurringList.querySelectorAll('[data-del-rec]'), function (btn) {
       btn.addEventListener('click', function () {
         recurringItems = recurringItems.filter(function (r) { return r.id !== btn.dataset.delRec; });
@@ -5420,6 +5427,50 @@
       });
     });
   }
+
+  // ---------- Edit recurring ----------
+  var $recEditModal = $('recurringEditModal');
+  var editingRecId = null;
+  function openRecurringEdit(id) {
+    var rec = null;
+    recurringItems.forEach(function (r) { if (r.id === id) rec = r; });
+    if (!rec) return;
+    editingRecId = id;
+    $('recEditAmount').value = rec.amount;
+    $('recEditDay').value = rec.dayOfMonth;
+    $('recEditNote').value = rec.note || '';
+    var sel = $('recEditAccount');
+    var html = '<option value="">None</option>';
+    accounts.forEach(function (a) {
+      html += '<option value="' + escHtml(a.id) + '">' + escHtml(a.name) + '</option>';
+    });
+    sel.innerHTML = html;
+    sel.value = rec.accountId || '';
+    $('recEditPaused').checked = !!rec.paused;
+    $recEditModal.classList.add('show');
+  }
+  function saveRecurringEdit() {
+    var rec = null;
+    recurringItems.forEach(function (r) { if (r.id === editingRecId) rec = r; });
+    if (!rec) { $recEditModal.classList.remove('show'); return; }
+    var v = parseFloat($('recEditAmount').value);
+    var day = parseInt($('recEditDay').value, 10);
+    if (isNaN(v) || v <= 0) { toast('Enter a valid amount'); return; }
+    if (isNaN(day) || day < 1 || day > 31) { toast('Day must be 1 to 31'); return; }
+    rec.amount = Math.round(v * 100) / 100;
+    rec.dayOfMonth = day;
+    rec.note = $('recEditNote').value.trim();
+    var acct = $('recEditAccount').value;
+    if (acct) rec.accountId = acct; else delete rec.accountId;
+    if ($('recEditPaused').checked) rec.paused = true; else delete rec.paused;
+    saveRecurring();
+    $recEditModal.classList.remove('show');
+    processRecurring();
+    renderAll(); renderRecurringList();
+    toast('Recurring expense updated');
+  }
+  $('recEditCancelBtn').addEventListener('click', function () { $recEditModal.classList.remove('show'); });
+  $('recEditSaveBtn').addEventListener('click', saveRecurringEdit);
 
   // ---------- Add entry ----------
   function addEntry() {

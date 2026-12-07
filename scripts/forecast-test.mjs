@@ -693,4 +693,23 @@ const octOther = built196.events.filter(function (e) {
 });
 assert.ok(octOther.length >= 1, 'second recurring without ledger row still in October');
 
+console.log('forecast-test: paused recurring item projects nothing (#96)');
+const recPaused = [
+  { id: 'rec-paused', amount: 55, dayOfMonth: 2, note: 'Gym', categoryId: 'bills', paused: true },
+  { id: 'rec-active', amount: 55, dayOfMonth: 2, note: 'Gym', categoryId: 'bills' }
+];
+const builtPaused = FC.buildScheduledEvents({
+  nowMs: nowOct20,
+  checkingId: CHECKING,
+  entries: [],
+  transferPairs: [],
+  recurringItems: recPaused,
+  maxLookaheadDays: 60,
+  dailySpend: 0
+});
+assert.strictEqual(builtPaused.events.filter(function (e) { return e.itemKey === 'recurring-rec-paused'; }).length, 0, 'paused item has no events');
+const activeEvs = builtPaused.events.filter(function (e) { return e.itemKey === 'recurring-rec-active' && eventInMonth(e, 2026, 10); });
+assert.strictEqual(activeEvs.length, 1, 'active item projects one November event');
+assert.strictEqual(activeEvs[0].amount, 55);
+
 console.log('PASS');
