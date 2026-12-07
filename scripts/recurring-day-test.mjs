@@ -9,7 +9,7 @@ import { readFileSync, existsSync } from 'fs';
 import { join, extname } from 'path';
 
 const PORT = 8925;
-const ROOT = '/workspace';
+const ROOT = process.env.EL_ROOT || '/workspace';
 const VIEWPORT = { width: 428, height: 926 };
 
 const MIME = {
@@ -91,7 +91,7 @@ async function run() {
 
   const page = await context.newPage();
   await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => window.ExpenseLoggerTest && window.ExpenseLoggerTest.APP_VERSION === '2.6.6');
+  await page.waitForFunction(() => window.ExpenseLoggerTest && window.ExpenseLoggerTest.APP_VERSION === '2.7.0');
 
   console.log('recurring-day-test: new recurring uses entry calendar day');
   await seedFresh(page);
@@ -140,6 +140,61 @@ async function run() {
   assert.strictEqual(afterBoot.length, 1);
   assert.strictEqual(afterBoot[0].id, existingId);
   assert.strictEqual(afterBoot[0].dayOfMonth, 24);
+
+  console.log('recurring-day-test: edit amount/day and pause (2.7.0)');
+  await page.evaluate(() => {
+    localStorage.setItem('expenseLogger.recurring.v1', JSON.stringify([
+      { id: 'rec-gym', amount: 50, categoryId: 'bills', note: 'Gym', dayOfMonth: 15 }
+    ]));
+    localStorage.setItem('expenseLogger.entries.v1', JSON.stringify([
+      { id: 'gym-oct', amount: 50, categoryId: 'bills', note: 'Gym', ts: new Date(2026, 8, 15, 12).getTime(), recurringId: 'rec-gym' }
+    ]));
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.ExpenseLoggerTest);
+  const openEdit = async () => {
+    await page.evaluate(() => document.querySelector('[data-edit-rec]').click());
+    await page.waitForSelector('#recurringEditModal.show');
+  };
+  await openEdit();
+  await page.fill('#recEditAmount', '55');
+  await page.fill('#recEditDay', '2');
+  await page.selectOption('#recEditAccount', 'acct-chase');
+  await page.click('#recEditSaveBtn');
+  await page.waitForFunction(() => !document.getElementById('recurringEditModal').classList.contains('show'));
+  let st = await page.evaluate(() => ({
+    rec: JSON.parse(localStorage.getItem('expenseLogger.recurring.v1')),
+    entries: JSON.parse(localStorage.getItem('expenseLogger.entries.v1'))
+  }));
+  assert.strictEqual(st.rec[0].amount, 55);
+  assert.strictEqual(st.rec[0].dayOfMonth, 2);
+  assert.strictEqual(st.rec[0].accountId, 'acct-chase');
+  assert.ok(!st.rec[0].paused);
+  const old = st.entries.find((e) => e.id === 'gym-oct');
+  assert.strictEqual(old.amount, 50, 'already-generated row stays at old amount');
+  assert.ok(!old.accountId, 'old row not backfilled');
+
+  console.log('recurring-day-test: paused item generates no new row');
+  await page.evaluate(() => {
+    localStorage.setItem('expenseLogger.recurring.v1', JSON.stringify([
+      { id: 'rec-gym', amount: 55, categoryId: 'bills', note: 'Gym', dayOfMonth: 2 }
+    ]));
+    localStorage.setItem('expenseLogger.entries.v1', '[]');
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.ExpenseLoggerTest);
+  await openEdit();
+  await page.evaluate(() => { document.getElementById('recEditPaused').checked = true; });
+  await page.click('#recEditSaveBtn');
+  await page.evaluate(() => localStorage.setItem('expenseLogger.entries.v1', '[]'));
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.ExpenseLoggerTest);
+  st = await page.evaluate(() => ({
+    rec: JSON.parse(localStorage.getItem('expenseLogger.recurring.v1')),
+    entries: JSON.parse(localStorage.getItem('expenseLogger.entries.v1'))
+  }));
+  assert.strictEqual(st.rec[0].paused, true);
+  assert.strictEqual(st.entries.length, 0, 'no ledger row while paused');
 
   await browser.close();
   server.close();
