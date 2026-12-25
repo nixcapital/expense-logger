@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.15.1';
+  var APP_VERSION = '2.16.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -148,11 +148,6 @@
   function safeColor(c, fallback) {
     if (EI && EI.safeColor) return EI.safeColor(c, fallback);
     return (typeof c === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(c)) ? c : (fallback || '#adb5bd');
-  }
-  function catPillHTML(cat) {
-    var col = safeColor(cat.color);
-    return '<span class="cat-pill cat-pill--icon" style="color:' + col + '; border-color:' + col + '55;">'
-      + iconBadge(cat, 'xs') + '<span>' + escHtml(cat.name) + '</span></span>';
   }
   var lastSavedEntryId = null;
   function playCatIcon(node) {
@@ -358,7 +353,6 @@
   var $undoBtn = $('undoBtn');
 
   var $budgetEditList = $('budgetEditList');
-  var $budgetSettings = $('budgetSettings');
   var $categoryList = $('categoryList');
   var $recurringList = $('recurringList');
   var $yearlySummary = $('yearlySummary');
@@ -1892,7 +1886,6 @@
       rebuildFilterDropdowns();
       renderAll();
       renderCategoryList();
-      renderBudgetSettings();
       renderRecurringList();
       renderImportRulesList();
       buildYearSelect(true);
@@ -2964,7 +2957,6 @@
         rebuildFilterDropdowns();
         renderAll();
         renderCategoryList();
-        renderBudgetSettings();
         renderRecurringList();
         renderImportRulesList();
         buildYearSelect(true);
@@ -4975,28 +4967,31 @@
     syncIconPickerAria();
   }
 
+  /** One row per category: the name opens it, the field at the right is its monthly budget. */
   function renderCategoryList() {
     var html = '';
     categories.forEach(function (c) {
-      html += '<div class="entry settings-inset-entry">'
-        + '<div class="entry-info"><div class="top">'
-        + iconBadge(c, 'sm')
-        + '<span style="font-weight:600;">' + escHtml(c.name) + '</span>'
-        + '<span class="cat-pill" style="color:' + safeColor(c.color) + '; border-color:' + safeColor(c.color) + '55;">'
-        + (c.id === 'income' ? 'Not spending' : budgetFor(c.id) ? fmtMoneyDisplay(budgets[c.id]) + '/mo' : 'No budget') + '</span>'
-        + '</div></div>'
-        + '<div class="entry-right">'
-        + '<button class="del-btn" style="color:var(--accent);" data-edit="' + escHtml(c.id) + '" type="button">✎</button>'
-        + (categories.length > 1 ? '<button class="del-btn" data-del="' + escHtml(c.id) + '" type="button">✕</button>' : '')
-        + '</div></div>';
+      var id = escHtml(c.id);
+      html += '<div class="budget-settings-field cat-settings-row">'
+        + '<button type="button" class="budget-row-label cat-settings-name" data-edit="' + id + '" aria-label="Edit ' + escHtml(c.name) + '">'
+        + iconBadge(c, 'sm') + '<span>' + escHtml(c.name) + '</span><span class="chevron" aria-hidden="true">\u203A</span></button>'
+        + (c.id === INCOME_CATEGORY_ID ? '<span class="settings-value">Not spending</span>'
+          : budgetFieldHTML(c, 'data-budget-cat') )
+        + '</div>';
     });
     $categoryList.innerHTML = html;
     refreshIconObservers($categoryList);
     Array.prototype.forEach.call($categoryList.querySelectorAll('[data-edit]'), function (btn) {
       btn.addEventListener('click', function () { openCategoryModal(btn.dataset.edit); });
     });
-    Array.prototype.forEach.call($categoryList.querySelectorAll('[data-del]'), function (btn) {
-      btn.addEventListener('click', function () { deleteCategory(btn.dataset.del); });
+    Array.prototype.forEach.call($categoryList.querySelectorAll('[data-budget-cat]'), function (input) {
+      input.addEventListener('change', function () {
+        var catId = input.dataset.budgetCat;
+        var v = parseFloat(input.value);
+        if (isNaN(v) || v <= 0) delete budgets[catId];
+        else budgets[catId] = Math.round(v * 100) / 100;
+        saveBudgets();
+      });
     });
   }
 
@@ -5035,7 +5030,8 @@
         delete budgets[id];
         saveCategories(); saveBudgets();
         renderAll(); rebuildFilterDropdowns();
-        renderCategoryList(); renderBudgetSettings(); renderRecurringList();
+        renderCategoryList(); renderRecurringList();
+        closeCategoryModal();
         toast('Category deleted');
       }
     };
@@ -5049,14 +5045,15 @@
 
   function openCategoryModal(id) {
     editingCategoryId = id || null;
+    $('catDeleteBtn').hidden = !id || categories.length <= 1;
     if (id) {
       var cat = getCat(id);
-      $catModalTitle.textContent = 'Edit Category';
+      $catModalTitle.textContent = 'Edit category';
       $catNameInput.value = cat.name;
       selectedIconId = cat.icon || (EI ? EI.resolveIconId(cat) : 'boxes');
       selectedColor = cat.color;
     } else {
-      $catModalTitle.textContent = 'Add Category';
+      $catModalTitle.textContent = 'Add category';
       $catNameInput.value = '';
       selectedIconId = 'boxes';
       selectedColor = '#adb5bd';
@@ -5109,6 +5106,7 @@
   }
 
   $('catCancelBtn').addEventListener('click', closeCategoryModal);
+  $('catDeleteBtn').addEventListener('click', function () { if (editingCategoryId) deleteCategory(editingCategoryId); });
   $('catSaveBtn').addEventListener('click', function () {
     var name = $catNameInput.value.trim();
     if (!name) { toast('Enter a category name'); return; }
@@ -5124,41 +5122,26 @@
     saveCategories();
     closeCategoryModal();
     buildCategoryButtons(); rebuildFilterDropdowns();
-    renderCategoryList(); renderBudgetSettings(); renderAll();
+    renderCategoryList(); renderAll();
     toast(editingCategoryId ? 'Category updated' : 'Category added');
   });
 
   // ---------- Budgets ----------
-  function budgetInputHTML(catId, value, attr) {
-    return '<div class="field budget-settings-field">'
-      + '<label class="budget-row-label" for="' + attr + '-' + escHtml(catId) + '">'
-      + iconBadge(getCat(catId), 'sm') + '<span>' + escHtml(getCat(catId).name) + '</span></label>'
-      + '<div class="amount-wrap"><span class="dollar">$</span>'
-      + '<input type="number" inputmode="decimal" step="0.01" min="0" placeholder="No budget" '
-      + 'id="' + attr + '-' + escHtml(catId) + '" ' + attr + '="' + escHtml(catId) + '" value="' + (value || '') + '"></div></div>';
+  function budgetFieldHTML(cat, attr) {
+    return '<div class="amount-wrap"><span class="dollar">$</span>'
+      + '<input type="number" inputmode="decimal" step="0.01" min="0" placeholder="No budget" aria-label="' + escHtml(cat.name) + ' monthly budget" '
+      + 'id="' + attr + '-' + escHtml(cat.id) + '" ' + attr + '="' + escHtml(cat.id) + '" value="' + (budgets[cat.id] || '') + '"></div>';
   }
 
-  function renderBudgetSettings() {
-    var html = '';
-    budgetCategories().forEach(function (c) {
-      html += budgetInputHTML(c.id, budgets[c.id], 'data-budget-cat');
-    });
-    $budgetSettings.innerHTML = html;
-    Array.prototype.forEach.call($budgetSettings.querySelectorAll('[data-budget-cat]'), function (input) {
-      input.addEventListener('change', function () {
-        var catId = input.dataset.budgetCat;
-        var v = parseFloat(input.value);
-        if (isNaN(v) || v <= 0) delete budgets[catId];
-        else budgets[catId] = Math.round(v * 100) / 100;
-        saveBudgets();
-        renderCategoryList();
-      });
-    });
+  function budgetInputHTML(cat, attr) {
+    return '<div class="field budget-settings-field">'
+      + '<label class="budget-row-label" for="' + attr + '-' + escHtml(cat.id) + '">'
+      + iconBadge(cat, 'sm') + '<span>' + escHtml(cat.name) + '</span></label>' + budgetFieldHTML(cat, attr) + '</div>';
   }
 
   $('editBudgetsBtn').addEventListener('click', function () {
     var html = '';
-    budgetCategories().forEach(function (c) { html += budgetInputHTML(c.id, budgets[c.id], 'data-modal-budget'); });
+    budgetCategories().forEach(function (c) { html += budgetInputHTML(c, 'data-modal-budget'); });
     $budgetEditList.innerHTML = html;
     $budgetModal.classList.add('show');
   });
@@ -5172,40 +5155,57 @@
     });
     saveBudgets();
     $budgetModal.classList.remove('show');
-    renderAll(); renderBudgetSettings(); renderCategoryList();
+    renderAll(); renderCategoryList();
     toast('Budgets saved');
   });
 
   // ---------- Recurring list ----------
   function renderRecurringList() {
+    var active = recurringItems.filter(function (r) { return !r.paused; });
+    $('recurringTotal').hidden = !active.length;
+    $('recurringTotal').innerHTML = '<span>Every month</span><span>'
+      + fmtMoneyDisplay(active.reduce(function (sum, r) { return sum + r.amount; }, 0)) + '</span>';
     if (recurringItems.length === 0) {
-      $recurringList.innerHTML = '<div class="empty">No recurring expenses set.</div>';
+      $recurringList.innerHTML = '<div class="empty">Nothing recurring yet. Turn on Recurring monthly when you add an expense.</div>';
       return;
     }
     var html = '';
     recurringItems.forEach(function (r) {
       var cat = getCat(r.categoryId);
-      html += '<div class="entry settings-inset-entry">'
-        + '<div class="entry-info"><div class="top">'
-        + catPillHTML(cat)
-        + '<span class="recurring-badge">Day ' + r.dayOfMonth + (r.paused ? ' · Paused' : '') + '</span></div>'
-        + (r.note ? '<div class="note">' + escHtml(r.note) + '</div>' : '')
-        + '</div><div class="entry-right">'
-        + '<span class="entry-amt">' + fmtMoneyDisplay(r.amount) + '</span>'
-        + '<button class="link-btn" data-edit-rec="' + escHtml(r.id) + '" type="button">Edit</button>'
-        + '<button class="del-btn" data-del-rec="' + escHtml(r.id) + '" type="button">✕</button>'
-        + '</div></div>';
+      html += '<button type="button" class="settings-row-btn recurring-row' + (r.paused ? ' is-paused' : '') + '" data-edit-rec="' + escHtml(r.id) + '">'
+        + iconBadge(cat, 'sm')
+        + '<span class="recurring-main"><span class="recurring-name">' + escHtml(r.note || cat.name) + '</span>'
+        + '<span class="recurring-sub">' + (r.paused ? 'Paused' : 'On the ' + r.dayOfMonth + ordinalSuffix(r.dayOfMonth)) + (r.note ? ' \u00B7 ' + escHtml(cat.name) : '') + '</span></span>'
+        + '<span class="recurring-amt">' + fmtMoneyDisplay(r.amount) + '</span><span class="chevron" aria-hidden="true">\u203A</span></button>';
     });
     $recurringList.innerHTML = html;
+    refreshIconObservers($recurringList);
     Array.prototype.forEach.call($recurringList.querySelectorAll('[data-edit-rec]'), function (btn) {
       btn.addEventListener('click', function () { openRecurringEdit(btn.dataset.editRec); });
     });
-    Array.prototype.forEach.call($recurringList.querySelectorAll('[data-del-rec]'), function (btn) {
-      btn.addEventListener('click', function () {
-        recurringItems = recurringItems.filter(function (r) { return r.id !== btn.dataset.delRec; });
-        saveRecurring(); renderRecurringList();
-        toast('Recurring expense removed');
-      });
+  }
+
+  function deleteRecurringFromEditor() {
+    var rec = null;
+    recurringItems.forEach(function (r) { if (r.id === editingRecId) rec = r; });
+    if (!rec) return;
+    openDestructiveConfirm({
+      title: 'Delete "' + (rec.note || getCat(rec.categoryId).name) + '"?',
+      hint: 'Expenses it already added stay.',
+      confirmLabel: 'Delete',
+      onConfirm: function () {
+        hideDestructiveConfirm();
+        var prev = recurringItems;
+        recurringItems = recurringItems.filter(function (r) { return r.id !== rec.id; });
+        if (!saveRecurring()) {
+          recurringItems = prev;
+          toast(saveFailedMessage(RECURRING_KEY));
+          return;
+        }
+        $recEditModal.classList.remove('show');
+        renderAll(); renderRecurringList();
+        toast('Recurring expense deleted');
+      }
     });
   }
 
@@ -5259,6 +5259,7 @@
   }
   $('recEditCancelBtn').addEventListener('click', function () { $recEditModal.classList.remove('show'); });
   $('recEditSaveBtn').addEventListener('click', saveRecurringEdit);
+  $('recEditDeleteBtn').addEventListener('click', deleteRecurringFromEditor);
 
   // ---------- Add entry ----------
   function addEntry() {
@@ -7631,7 +7632,7 @@
       }
       buildCategoryButtons();
       renderAll(); rebuildFilterDropdowns();
-      renderCategoryList(); renderBudgetSettings(); renderRecurringList();
+      renderCategoryList(); renderRecurringList();
       buildYearSelect(true);
       renderReport();
       var msg = counts.added + ' new, ' + counts.already + ' already present';
@@ -8763,7 +8764,7 @@
     importSettings = { countCardPayments: false };
     idbClear().catch(function () {});
     buildCategoryButtons(); rebuildFilterDropdowns();
-    renderAll(); renderCategoryList(); renderBudgetSettings(); renderRecurringList();
+    renderAll(); renderCategoryList(); renderRecurringList();
     buildYearSelect(true); renderReport();
     toast('All data cleared');
   }
@@ -10595,7 +10596,7 @@
     if (tab === 'history') { renderEntries(); updateActivityStickyTop(); }
     if (tab === 'report') renderReport();
     if (tab === 'settings') {
-      renderCategoryList(); renderBudgetSettings(); renderRecurringList();
+      renderCategoryList(); renderRecurringList();
       renderImportRulesList(); renderSettingsAccounts();
       if ($countCardPayments) $countCardPayments.checked = importSettings.countCardPayments;
       renderDataMetaLines();
@@ -11162,7 +11163,6 @@
       rebuildFilterDropdowns();
       renderAll();
       renderCategoryList();
-      renderBudgetSettings();
       renderRecurringList();
       buildYearSelect(true);
       renderReport();
