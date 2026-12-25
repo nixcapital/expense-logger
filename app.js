@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.8.0';
+  var APP_VERSION = '2.8.1';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var DEFAULT_ACCOUNT_CHECKING = 'acct-checking';
@@ -9050,13 +9050,13 @@
         return;
       }
       card.hidden = false;
-      $('homeForecastKicker').hidden = !!result.neverRunsOut;
+      $('homeForecastKicker').hidden = !!(result.neverRunsOut || result.alreadyBelowZero);
       var dateEl = $('homeForecastDate');
       var daysEl = $('homeForecastDays');
       var balEl = $('homeForecastBalanceVal');
-      if (result.neverRunsOut) {
+      if (result.neverRunsOut || result.alreadyBelowZero) {
         if (dateEl) {
-          dateEl.textContent = 'Money lasts over a year';
+          dateEl.textContent = result.alreadyBelowZero ? 'Already below zero' : 'Money lasts over a year';
           dateEl.classList.add('is-long');
         }
         if (daysEl) daysEl.textContent = '';
@@ -9260,6 +9260,14 @@
           + ' Stays positive \u00B7 lowest <strong>' + fmtForecastWhole(headline.lowestInWindow.balance) + '</strong> on '
           + formatForecastWeekdayDate(headline.lowestInWindow.ts);
       }
+    } else if (result.alreadyBelowZero) {
+      if (prefixEl) prefixEl.textContent = 'Checking balance';
+      if (lastsEl) {
+        lastsEl.textContent = 'Already below zero';
+        lastsEl.classList.add('is-long');
+        lastsEl.classList.remove('is-all-days');
+      }
+      if (daysEl) daysEl.textContent = '';
     } else if (result.neverRunsOut) {
       if (prefixEl) prefixEl.textContent = 'Money lasts until';
       if (lastsEl) {
@@ -9287,6 +9295,7 @@
 
   function forecastChartSubtitle(sim, cushion) {
     if (!sim || !sim.ok) return '';
+    if (sim.alreadyBelowZero) return 'Below $0 today';
     var belowZero = null;
     (sim.upcoming || []).some(function (u) {
       if (u.balanceAfter < 0) { belowZero = u; return true; }

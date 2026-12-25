@@ -712,4 +712,23 @@ const activeEvs = builtPaused.events.filter(function (e) { return e.itemKey === 
 assert.strictEqual(activeEvs.length, 1, 'active item projects one November event');
 assert.strictEqual(activeEvs[0].amount, 55);
 
+console.log('forecast-test: today\'s entries count once (#100, 16)');
+const runToday = (balance, list) => FC.runForecast({
+  nowMs: nowOct, checkingId: CHECKING, balance: balance, balanceAsOfMs: ts(2026, 9, 15),
+  entries: list, transferPairs: [], recurringItems: [], dailySpend: 0, chartDays: 30
+});
+const spentToday = runToday(1000, [entry('today1', 200, 'Fake Shop', nowOct, {})]);
+assert.strictEqual(spentToday.startingBalance, 800);
+assert.strictEqual(spentToday.points.find(function (p) { return p.today; }).balance, 800, 'the chart starts at the same balance');
+assert.strictEqual(spentToday.lowest.balance, 800);
+assert.strictEqual(spentToday.points.filter(function (p) { return p.ts === FC.startOfDay(ts(2026, 9, 15)); })[0].balance, 1000, 'yesterday is before today\'s entry');
+
+console.log('forecast-test: a negative start is zero runway (#100, 17)');
+const below = runToday(-50, []);
+assert.strictEqual(below.alreadyBelowZero, true);
+assert.strictEqual(below.neverRunsOut, false);
+assert.strictEqual(below.daysAway, 0);
+assert.strictEqual(runToday(0, []).alreadyBelowZero, false, 'zero is not below zero');
+assert.strictEqual(runToday(0, []).neverRunsOut, true);
+
 console.log('PASS');
