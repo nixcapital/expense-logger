@@ -85,7 +85,7 @@ async function run() {
   await page.reload({ waitUntil: 'networkidle' });
 
   const version = await page.evaluate(() => window.ExpenseLoggerTest.APP_VERSION);
-  assert.strictEqual(version, '2.10.1');
+  assert.strictEqual(version, '2.10.3');
 
   console.log('qol-190-test: apply-to-similar import rows');
   const messy = readFileSync(join(FIX, 'fake-chase-oct-messy.csv'), 'utf8');
