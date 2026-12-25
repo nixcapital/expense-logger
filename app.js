@@ -945,6 +945,13 @@
     } catch (e) { return false; }
   }
 
+  // True (with a message) when saved data could not be read, so an import must not touch it.
+  function importBlockedByGuard() {
+    if (!storageGuard.entries && !storageGuard.categories && !storageGuard.accounts) return false;
+    toast('Not imported. Existing data on this device could not be read.');
+    return true;
+  }
+
   function saveFailedMessage(key) {
     return storageGuardBlocksSave(key)
       ? 'Not saved. Existing data on this device could not be read.'
@@ -1890,7 +1897,8 @@
     var catIds = {};
     categories.forEach(function (c) { catIds[c.id] = true; });
     var changed = false;
-    entries.forEach(function (e) {
+    // Unreadable categories fall back to defaults; re-filing entries against those would lose their real category.
+    if (!storageGuard.categories) entries.forEach(function (e) {
       if (!catIds[e.categoryId]) {
         var fallback = null;
         for (var i = 0; i < categories.length; i++) {
@@ -7155,16 +7163,15 @@
     accounts = snap.accounts;
     importRules = snap.importRules;
     importAccountPrefs = snap.importAccountPrefs;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
-      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-      localStorage.setItem(IMPORT_RULES_KEY, JSON.stringify(importRules));
-      localStorage.setItem(IMPORT_ACCOUNT_PREFS_KEY, JSON.stringify(importAccountPrefs));
-    } catch (e) {}
+    // Guarded saves: undoing an import must never write over data that could not be read.
+    saveEntries();
+    saveAccounts();
+    saveImportRules();
+    saveImportAccountPrefs();
   }
 
   function commitImport() {
-    if (!pendingImport) return;
+    if (!pendingImport || importBlockedByGuard()) return;
     var fromPlaid = !!pendingImport.plaidSync;
     var commitSnap = {
       entries: JSON.parse(JSON.stringify(entries)),
@@ -7796,6 +7803,7 @@
 
   function importJSON(data) {
     if (!data || typeof data !== 'object') { toast('Invalid backup format'); return; }
+    if (importBlockedByGuard()) return;
     var importedCount = 0;
     var alreadyCount = 0;
 
