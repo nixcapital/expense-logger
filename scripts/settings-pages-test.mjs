@@ -65,11 +65,15 @@ try {
     await page.click('.settings-page:not([hidden]) [data-settings-back]');
     assert.strictEqual(await page.isVisible('#settingsMain'), true, name + ' goes back');
   }
-  await page.evaluate(() => window.scrollTo(0, 40));
+  // In a short window, so there is plenty to scroll whatever the font.
+  await page.setViewportSize({ width: 428, height: 560 });
+  await page.evaluate(() => window.scrollTo(0, 120));
   const before = await page.evaluate(() => window.scrollY);
   await page.evaluate(() => document.querySelector('[data-settings-open="brief"]').click());
   await page.click('.settings-page:not([hidden]) [data-settings-back]');
   assert.strictEqual(await page.evaluate(() => window.scrollY), before, 'back keeps the scroll position');
+  assert.strictEqual(before, 120);
+  await page.setViewportSize({ width: 428, height: 926 });
 
   // The tab itself always starts at the main page.
   await page.click('[data-settings-open="data"]');
