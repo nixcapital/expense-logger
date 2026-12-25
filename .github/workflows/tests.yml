@@ -32,7 +32,13 @@ jobs:
         run: npm install --prefix .. --no-save --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
 
       - name: Install Chromium and WebKit
-        run: ../node_modules/.bin/playwright install --with-deps chromium webkit
+        # The package mirror sometimes hangs, so stop after 3 minutes and try again.
+        run: |
+          for try in 1 2 3; do
+            timeout -k 10 180 ../node_modules/.bin/playwright install --with-deps chromium webkit && exit 0
+            echo "Browser install failed or hung (try $try)."
+          done
+          exit 1
 
       - name: Run all tests
         run: node scripts/run-all-tests.mjs --require-all
