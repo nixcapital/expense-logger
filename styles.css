@@ -32,7 +32,7 @@
   --sp-8: 32px;
 }
 
-@media (prefers-color-scheme: light) {
+@media (prefers-color-scheme: light), print {
   :root {
     --bg: #F2F3F7;
     --card: #FFFFFF;

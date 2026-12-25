@@ -30,7 +30,7 @@ for (let m = 4; m <= 8; m++) entries.push({ id: 'm' + m, amount: 1000, categoryI
 
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 428, height: 926 }, serviceWorkers: 'block' });
+  const page = await browser.newPage({ colorScheme: 'dark', viewport: { width: 428, height: 926 }, serviceWorkers: 'block' });
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -73,6 +73,7 @@ try {
   assert.strictEqual(await visible(), 10);
   await page.emulateMedia({ media: 'print' });
   assert.strictEqual(await visible(), 15, 'printing has every row');
+  assert.strictEqual(await page.$eval('#reportTransactions', (c) => getComputedStyle(c).backgroundColor), 'rgb(255, 255, 255)', 'prints on white in dark mode');
   assert.strictEqual(await page.locator('#openWrappedBtn').isVisible(), false, 'buttons do not print');
   await page.emulateMedia({ media: 'screen' });
   await page.click('[data-report-sort="largest"]');
