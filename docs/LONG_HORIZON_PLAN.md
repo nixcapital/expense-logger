@@ -39,8 +39,6 @@ Bug fixes from the December review are tracked in #100, not here.
 | 1.14.2 Warn before a large import fills storage | A failed save already rolls back |
 | Phase 8 | Suggestions. Need a yes from Tri |
 
-Also open: #133, deleting a category deletes its recurring items.
-
 ---
 
 This plan is a queue of small, independently reviewable releases for a cheaper coding model. A human merges them in order. Do not start a later step until the previous version is on `main`.
