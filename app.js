@@ -3814,7 +3814,7 @@
     entries.forEach(function (e) {
       var dt = new Date(e.ts);
       if (dt.getFullYear() === y && dt.getMonth() === m) {
-        arr[dt.getDate() - 1] += e.amount;
+        arr[dt.getDate() - 1] += entrySpendingAmount(e);
       }
     });
     return arr;
@@ -4250,10 +4250,7 @@
   function renderYearlySummary(year) {
     var months = [];
     for (var m = 0; m < 12; m++) {
-      var total = entries
-        .filter(function (e) { return isSameMonth(e.ts, year, m); })
-        .reduce(function (s, e) { return s + e.amount; }, 0);
-      months.push({ month: m, total: total });
+      months.push({ month: m, total: getMonthTotal(year, m) });
     }
     var yearTotal = months.reduce(function (s, mo) { return s + mo.total; }, 0);
     var maxMonth = Math.max.apply(null, months.map(function (mo) { return mo.total; })) || 1;
