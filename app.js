@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.15.0';
+  var APP_VERSION = '2.15.1';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -1272,11 +1272,6 @@
     return '<span class="account-mini-icon" style="background:' + col + '22;color:' + col + '">' + accountIconSvg(acct.type) + '</span>';
   }
 
-  function accountTagHTML(acct) {
-    if (!acct) return '';
-    return '<span class="account-tag">' + accountMiniIconHTML(acct) + escHtml(accountShortName(acct)) + '</span>';
-  }
-
   function transferPairBlockKey(idA, idB) {
     var ids = [idA, idB].sort();
     return ids[0] + '|' + ids[1];
@@ -2452,7 +2447,7 @@
       subBits.push('Transfer \u00B7 Other account');
     } else if (isDepositEntry(e) && (e.categoryId === INCOME_CATEGORY_ID || isPaycheckDeposit(noteRaw))) {
       title.textContent = noteRaw || 'Paycheck';
-      subBits.push('Income \u00B7 Paycheck');
+      subBits.push(isPaycheckDeposit(noteRaw) || !noteRaw ? 'Paycheck' : 'Income');
     } else if (hasNote) {
       var parsed = parseActivityNoteForRow(noteRaw, cat.name);
       title.textContent = parsed.title;
@@ -2463,21 +2458,16 @@
     if (e.recurringId) subBits.push('Recurring');
     if (e.hasReceipt) subBits.push(uiIcon('ui-camera', 'xs'));
     main.appendChild(title);
-    if (subBits.length || e.accountId) {
+    // Which account, unless the list is already filtered to one.
+    var acct = e.accountId && !e.isTransfer && !uiState.activityAccountId ? getAccount(e.accountId) : null;
+    if (acct) subBits.push(escHtml(accountShortName(acct)));
+    if (subBits.length) {
       var sub = document.createElement('div');
       sub.className = 'row-sub';
       var textSpan = document.createElement('span');
       textSpan.className = 'row-sub-text';
       textSpan.innerHTML = subBits.join(' · ');
       sub.appendChild(textSpan);
-      if (e.accountId && !e.isTransfer) {
-        var acct = getAccount(e.accountId);
-        if (acct) {
-          var tagSlot = document.createElement('span');
-          tagSlot.innerHTML = accountTagHTML(acct);
-          if (tagSlot.firstChild) sub.appendChild(tagSlot.firstChild);
-        }
-      }
       main.appendChild(sub);
     }
     var amt = document.createElement('span');
@@ -2624,7 +2614,7 @@
     block.className = 'activity-day-block';
     var hdr = document.createElement('div');
     hdr.className = 'activity-day-header';
-    hdr.innerHTML = '<span>' + dayGroupTitle(dayKey) + '</span><span class="day-total">' + fmtMoneyDisplay(dayTotal) + '</span>';
+    hdr.innerHTML = '<span>' + dayGroupTitle(dayKey) + '</span><span class="day-total">' + (dayTotal ? fmtMoneyDisplay(dayTotal) : '') + '</span>';
     block.appendChild(hdr);
     var group = document.createElement('div');
     group.className = 'activity-group';
