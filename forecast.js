@@ -1517,7 +1517,8 @@
       statementTarget = cardSched;
       schedules.push(cardSched);
       events = events.concat(expandSchedule(cardSched, nowMs, untilMs, input.entries, checkingId));
-    } else {
+    } else if (!unpairedCard) {
+      // Only when no Chase payment was found: the detected autopay is the same bill.
       var cardEst = estimateCardPayment(input.entries, input.transferPairs, checkingId, input.chaseId, nowMs);
       if (cardEst && cardEst.amount > 0) {
         var fallback = {
@@ -1628,13 +1629,9 @@
     var paired = pairedEntryIds(input.transferPairs);
     var histStart = addDays(nowMs, -historyDays);
     var histPoints = [];
-    var todayDelta = 0;
-    (input.entries || []).forEach(function (e) {
-      if (e.accountId !== input.checkingId) return;
-      if (startOfDay(e.ts) !== nowMs) return;
-      todayDelta += entryCheckingDelta(e, input.checkingId, paired);
-    });
-    var bal = Math.round((startBal + todayDelta) * 100) / 100;
+    // startingBalance is today's balance: projectedStartingBalance() already counts today's entries.
+    var bal = Math.round(startBal * 100) / 100;
+    var alreadyBelowZero = bal < 0;
     var running = bal;
     var dayCursor = nowMs;
     var partialTimeline = false;
@@ -1667,7 +1664,7 @@
     var upcoming = [];
     var lowest = { balance: bal, ts: nowMs };
     var lowestInWindow = { balance: bal, ts: nowMs };
-    var lastsUntil = null;
+    var lastsUntil = alreadyBelowZero ? nowMs : null;
     var lookaheadEnd = addDays(nowMs, input.maxLookaheadDays || 365);
     var chartEnd = addDays(nowMs, horizon);
 
@@ -1776,6 +1773,7 @@
       lastsUntil: neverRunsOut ? null : lastsUntil,
       neverRunsOut: neverRunsOut,
       daysAway: daysAway,
+      alreadyBelowZero: alreadyBelowZero,
       dailySpend: scheduled.dailySpend,
       cushion: cushion,
       schedules: scheduled.schedules,
@@ -2149,7 +2147,7 @@
       peekPastWindow: sim.peekPastWindow
     });
     var positiveAllWindow = !!(sim.lowestInWindow && sim.lowestInWindow.balance >= 0 && solventThroughWindow && !causeProbe);
-    var cause = positiveAllWindow ? null : causeProbe;
+    var cause = positiveAllWindow || sim.alreadyBelowZero ? null : causeProbe;
     return {
       positiveAllWindow: positiveAllWindow,
       lastsUntil: sim.lastsUntil,
@@ -2257,6 +2255,7 @@
       lastsUntil: sim.lastsUntil,
       neverRunsOut: sim.neverRunsOut,
       daysAway: sim.daysAway,
+      alreadyBelowZero: sim.alreadyBelowZero,
       dailySpend: sim.dailySpend,
       schedules: sim.schedules,
       noIncomeDetected: noIncomeDetected,

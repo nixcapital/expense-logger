@@ -12,7 +12,7 @@ A small JSON document the phone builds with `brief.js`. Agents get the brief and
 | --- | --- | --- |
 | `schema`, `level`, `generatedAt` | yes | yes |
 | `months[]`: `month`, `income`, `spend`, `savingsRate`, `byCategory{}` (totals) | yes | yes |
-| `forecast`: `lowPointDate`, `lowPointAmount`, `runwayDays` | yes | yes |
+| `forecast`: `lowPointDate`, `lowPointAmount` (rounded to nearest $100), `runwayDays` | yes | yes |
 | `balances`: `checking`, `chaseOwed` (rounded to nearest $100) | yes | yes |
 | `upcomingBills[]`: `name`, `amount`, `dueDate` | no | yes |
 | `topMerchants{}` per category (name and total, top 5) | no | yes |
