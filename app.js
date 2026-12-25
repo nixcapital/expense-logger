@@ -751,7 +751,7 @@
     return {};
   }
   function saveBudgets() {
-    try { setLedgerItem(BUDGETS_KEY, budgets); } catch (e) {}
+    try { setLedgerItem(BUDGETS_KEY, budgets); return true; } catch (e) { return false; }
   }
   function loadRecurring() {
     try {
@@ -1530,12 +1530,23 @@
     var out = {};
     if (meta && meta.lastBackupAt) out.lastBackupAt = meta.lastBackupAt;
     if (meta && meta.backupNudgeHiddenUntil) out.backupNudgeHiddenUntil = meta.backupNudgeHiddenUntil;
+    if (meta && typeof meta.forecastCushion === 'number') out.forecastCushion = meta.forecastCushion;
     return out;
   }
 
   /** Meta for a restored data set: only the device-owned backup fields survive. */
-  function deviceBackupMetaJson(deviceFields) {
+  // The backup's own cushion wins; older backups without one keep this device's.
+  function cushionFromBackup(backupStorage) {
+    try {
+      var v = JSON.parse((backupStorage && backupStorage[META_KEY]) || '{}').forecastCushion;
+      return typeof v === 'number' && v >= 0 ? v : null;
+    } catch (e) { return null; }
+  }
+
+  function deviceBackupMetaJson(deviceFields, backupCushion) {
     var meta = {};
+    var cushion = backupCushion != null ? backupCushion : (deviceFields && deviceFields.forecastCushion);
+    if (cushion != null) meta.forecastCushion = cushion;
     if (deviceFields && deviceFields.lastBackupAt) meta.lastBackupAt = deviceFields.lastBackupAt;
     if (deviceFields && deviceFields.backupNudgeHiddenUntil) meta.backupNudgeHiddenUntil = deviceFields.backupNudgeHiddenUntil;
     return JSON.stringify(meta);
@@ -1550,7 +1561,7 @@
         filtered[k] = backupStorage[k];
       }
     });
-    filtered[META_KEY] = deviceBackupMetaJson(deviceMetaKeep);
+    filtered[META_KEY] = deviceBackupMetaJson(deviceMetaKeep, cushionFromBackup(backupStorage));
     return applyStorageSnapshot(filtered);
   }
 
@@ -1610,21 +1621,27 @@
       if (k.indexOf('expenseLogger.') === 0) hasKey = true;
     });
     if (!hasKey) return { ok: false, error: 'No app data in backup' };
-    if (data.storage[STORAGE_KEY] !== undefined) {
-      try {
-        var parsed = JSON.parse(data.storage[STORAGE_KEY]);
-        if (!Array.isArray(parsed)) return { ok: false, error: 'Corrupt entries data' };
-      } catch (e) {
-        return { ok: false, error: 'Corrupt entries data' };
-      }
-    }
-    if (data.storage[CATS_KEY] !== undefined) {
-      try {
-        var cats = JSON.parse(data.storage[CATS_KEY]);
-        if (!Array.isArray(cats)) return { ok: false, error: 'Corrupt categories data' };
-      } catch (e) {
-        return { ok: false, error: 'Corrupt categories data' };
-      }
+    // Every backup the app ever made has the expenses list, even when it is empty.
+    // Without it a restore would wipe the ledger.
+    if (data.storage[STORAGE_KEY] == null) return { ok: false, error: 'This backup has no expenses list' };
+    var parts = [
+      [STORAGE_KEY, 'entries', true, function (e) { return e && typeof e.amount === 'number' && e.categoryId; }],
+      [CATS_KEY, 'categories', true, function (c) { return c && typeof c.id === 'string' && typeof c.name === 'string'; }],
+      [ACCOUNTS_KEY, 'accounts', true, function (a) { return a && a.id && a.name; }],
+      [RECURRING_KEY, 'recurring', true, null],
+      [IMPORT_RULES_KEY, 'import rules', true, null],
+      [TRANSFER_PAIRS_KEY, 'transfer', true, null],
+      [BUDGETS_KEY, 'budgets', false, null]
+    ];
+    for (var i = 0; i < parts.length; i++) {
+      var raw = data.storage[parts[i][0]];
+      if (raw == null) continue;
+      var bad = { ok: false, error: 'Corrupt ' + parts[i][1] + ' data' };
+      var val;
+      try { val = JSON.parse(raw); } catch (e) { return bad; }
+      if (!val || typeof val !== 'object' || Array.isArray(val) !== parts[i][2]) return bad;
+      // Rows that all fail to load would restore as an empty list.
+      if (parts[i][3] && val.length && !val.some(parts[i][3])) return bad;
     }
     return { ok: true, summary: summarizeBackupStorage(data.storage) };
   }
@@ -7804,84 +7821,105 @@
   function importJSON(data) {
     if (!data || typeof data !== 'object') { toast('Invalid backup format'); return; }
     if (importBlockedByGuard()) return;
-    var importedCount = 0;
-    var alreadyCount = 0;
-
-    if (Array.isArray(data.categories) && data.categories.length > 0) {
-      var ids = {};
-      categories.forEach(function (c) { ids[c.id] = true; });
-      data.categories.forEach(function (c) {
-        if (c && c.id && c.name && !ids[c.id]) { categories.push(c); ids[c.id] = true; }
-      });
-    }
-
-    if (Array.isArray(data.entries)) {
-      // Build lookup of existing entries by id and by content key
-      var existingById = {};
-      var existingByKey = {};
-      entries.forEach(function (e) {
-        if (e.id) existingById[e.id] = true;
-        existingByKey[entryDedupeKey(e)] = true;
-      });
-      data.entries.forEach(function (e) {
-        if (!e || typeof e.amount !== 'number' || !e.categoryId) return;
-        if (!categories.some(function (c) { return c.id === e.categoryId; })) {
-          categories.push({ id: e.categoryId, name: e.categoryId, emoji: '📦', color: '#adb5bd' });
-        }
-        var dup = false;
-        if (e.id && existingById[e.id]) dup = true;
-        if (!dup) {
-          // content key based on non-id fields
-          var key = entryDedupeKey({ id: null, ts: e.ts, amount: e.amount, categoryId: e.categoryId, note: e.note });
-          if (existingByKey[key]) dup = true;
-        }
-        if (dup) { alreadyCount++; return; }
-        entries.push(e);
-        if (e.id) existingById[e.id] = true;
-        existingByKey[entryDedupeKey({ id: null, ts: e.ts, amount: e.amount, categoryId: e.categoryId, note: e.note })] = true;
-        importedCount++;
-      });
-    }
-
-    if (data.budgets && typeof data.budgets === 'object') {
-      Object.keys(data.budgets).forEach(function (k) { budgets[k] = data.budgets[k]; });
-    }
-
-    if (Array.isArray(data.recurring)) {
-      data.recurring.forEach(function (r) {
-        if (r && typeof r.amount === 'number' && r.categoryId) recurringItems.push(r);
-      });
-    }
-
-    var receiptCount = 0;
-    var receiptPromises = [];
-    if (data.receipts && typeof data.receipts === 'object') {
-      Object.keys(data.receipts).forEach(function (entryId) {
-        var dataURL = data.receipts[entryId];
-        if (typeof dataURL === 'string' && dataURL.indexOf('data:') === 0) {
-          receiptPromises.push(
-            idbPut({ id: 'receipt:' + entryId, dataURL: dataURL, ts: Date.now() })
-              .then(function () {
-                var e = null;
-                for (var i = 0; i < entries.length; i++) if (entries[i].id === entryId) { e = entries[i]; break; }
-                if (e) e.hasReceipt = true;
-                receiptCount++;
-              }).catch(function () {})
-          );
-        }
-      });
-    }
-
-    Promise.all(receiptPromises).then(function () {
-      saveEntries(); saveCategories(); saveBudgets(); saveRecurring();
+    // Photos go in first; the ledger then changes and saves in one step, or not at all.
+    var photoIds = {};
+    var photos = data.receipts && typeof data.receipts === 'object' ? data.receipts : {};
+    return Promise.all(Object.keys(photos).map(function (entryId) {
+      var dataURL = photos[entryId];
+      if (typeof dataURL !== 'string' || dataURL.indexOf('data:') !== 0) return null;
+      return idbPut({ id: 'receipt:' + entryId, dataURL: dataURL, ts: Date.now() })
+        .then(function () { photoIds[entryId] = true; }).catch(function () {});
+    })).then(function () {
+      var prev = { entries: entries, categories: categories, budgets: budgets, recurring: recurringItems };
+      var counts = mergeImportedJSON(data, photoIds);
+      if (!(saveCategories() && saveRecurring() && saveBudgets() && saveEntries())) {
+        entries = prev.entries;
+        categories = prev.categories;
+        budgets = prev.budgets;
+        recurringItems = prev.recurring;
+        saveCategories(); saveRecurring(); saveBudgets(); saveEntries();
+        Object.keys(photoIds).forEach(function (id) {
+          if (!entries.some(function (e) { return e.id === id; })) idbDelete('receipt:' + id).catch(function () {});
+        });
+        toast(saveFailedMessage(STORAGE_KEY));
+        return false;
+      }
+      buildCategoryButtons();
       renderAll(); rebuildFilterDropdowns();
       renderCategoryList(); renderBudgetSettings(); renderRecurringList();
       buildYearSelect(true);
       renderReport();
-      var msg = importedCount + ' new, ' + alreadyCount + ' already present';
-      if (receiptCount) msg += ', ' + receiptCount + ' receipts';
+      var msg = counts.added + ' new, ' + counts.already + ' already present';
+      var photoCount = Object.keys(photoIds).length;
+      if (photoCount) msg += ', ' + photoCount + ' receipts';
       toast('Imported ' + msg);
+      return true;
     });
+  }
+
+  /** Builds new lists from the current ones plus the file, so a failed save can put the old ones back. */
+  function mergeImportedJSON(data, photoIds) {
+    var added = 0;
+    var already = 0;
+    var contentKey = function (e) {
+      return entryDedupeKey({ id: null, ts: e.ts, amount: e.amount, categoryId: e.categoryId, note: e.note });
+    };
+    entries = entries.slice();
+    categories = categories.slice();
+    budgets = Object.assign({}, budgets);
+    recurringItems = recurringItems.slice();
+
+    if (Array.isArray(data.categories)) {
+      data.categories.forEach(function (c) {
+        if (c && c.id && c.name && !categories.some(function (x) { return x.id === c.id; })) categories.push(c);
+      });
+    }
+
+    if (Array.isArray(data.entries)) {
+      var haveId = {};
+      var haveContent = {};
+      entries.forEach(function (e) {
+        if (e.id) haveId[e.id] = true;
+        var k = contentKey(e);
+        haveContent[k] = (haveContent[k] || 0) + 1;
+      });
+      data.entries.forEach(function (row) {
+        if (!row || typeof row.amount !== 'number' || !row.categoryId) return;
+        var e = Object.assign({}, row);
+        // Ids decide when a row has one: two $5 coffees on one day are two purchases.
+        // Rows without an id are matched by content, one existing row each.
+        if (e.id) {
+          if (haveId[e.id]) { already++; return; }
+        } else {
+          var key = contentKey(e);
+          if (haveContent[key]) { haveContent[key]--; already++; return; }
+          e.id = uid();
+        }
+        if (!categories.some(function (c) { return c.id === e.categoryId; })) {
+          categories.push({ id: e.categoryId, name: e.categoryId, emoji: '📦', color: '#adb5bd' });
+        }
+        haveId[e.id] = true;
+        entries.push(e);
+        added++;
+      });
+    }
+    entries = entries.map(function (e) {
+      return photoIds[e.id] && !e.hasReceipt ? Object.assign({}, e, { hasReceipt: true }) : e;
+    });
+
+    if (data.budgets && typeof data.budgets === 'object') Object.assign(budgets, data.budgets);
+
+    if (Array.isArray(data.recurring)) {
+      data.recurring.forEach(function (r) {
+        if (!r || typeof r.amount !== 'number' || !r.categoryId) return;
+        var dup = recurringItems.some(function (x) {
+          return r.id ? x.id === r.id
+            : x.amount === r.amount && x.categoryId === r.categoryId && x.dayOfMonth === r.dayOfMonth && normText(x.note) === normText(r.note);
+        });
+        if (!dup) recurringItems.push(r.id ? r : Object.assign({ id: uid() }, r));
+      });
+    }
+    return { added: added, already: already };
   }
 
   if ($importFileInput) {
