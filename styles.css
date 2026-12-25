@@ -1,9 +1,11 @@
-/* Expense Logger 2.19.0 — dark-first, iOS-style */
+/* Expense Logger 2.20.0 — dark-first, iOS-style */
 
 :root {
   --bg: #0B0C10;
   --card: #16181F;
   --raised: #1F222B;
+  --track: #1F222B;  /* switches: the groove and the chosen option */
+  --pill: #3A3E4B;
   --sep: rgba(255,255,255,.08);
   --switch-off: #3A3D47;
   --text: #F2F4F8;
@@ -40,6 +42,8 @@
     --bg: #F2F3F7;
     --card: #FFFFFF;
     --raised: #FFFFFF;
+    --track: #E1E5EC;
+    --pill: #FFFFFF;
     --sep: rgba(0,0,0,.08);
     --switch-off: #C9CED8;
     --text: #0E1116;
@@ -924,7 +928,10 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
   flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-start;
-  gap: 6px;
+  gap: 2px;
+  padding: 2px;
+  background: var(--track);
+  border-radius: var(--radius-pill);
   margin-bottom: var(--sp-3);
   max-width: 100%;
   overflow-x: auto;
@@ -933,30 +940,20 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 .activity-range-chips::-webkit-scrollbar { display: none; }
 .activity-range-chip {
   flex: 1 0 auto;
-  background: var(--raised);
-  border: 1px solid var(--sep);
+  background: transparent;
+  border: none;
   border-radius: var(--radius-pill);
   padding: 8px 10px;
   font-size: 13px;
   font-weight: 600;
   font-family: inherit;
-  color: var(--text);
+  color: var(--text-dim);
   height: 36px;
   min-height: 36px;
   cursor: pointer;
   white-space: nowrap;
   line-height: 1.2;
   box-sizing: border-box;
-}
-.activity-range-chip[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-@media (prefers-color-scheme: light) {
-  .activity-range-chip[aria-pressed="true"] {
-    color: var(--accent-ink);
-  }
 }
 .activity-summary-card {
   display: flex;
@@ -999,40 +996,34 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 
 .activity-account-segments {
   display: flex;
-  gap: 6px;
+  gap: 2px;
+  background: var(--track);
+  border-radius: var(--radius-pill);
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   margin: 0 0 var(--sp-3);
-  padding-bottom: 2px;
+  padding: 2px;
 }
 .activity-account-segments::-webkit-scrollbar { display: none; }
 .activity-account-segment {
-  flex: 0 0 auto;
+  flex: 1 0 auto;
+  justify-content: center;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
   height: 36px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--sep);
-  background: var(--raised);
-  color: var(--text);
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
   font-size: 13px;
   font-weight: 600;
   font-family: inherit;
   white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-}
-.activity-account-segment[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-.activity-account-segment[aria-pressed="true"] .account-mini-icon { background: rgba(255, 255, 255, 0.2) !important; color: #fff !important; }
-@media (prefers-color-scheme: light) {
-  .activity-account-segment[aria-pressed="true"] { color: var(--accent-ink); }
 }
 .account-mini-icon {
   width: 16px;
@@ -1542,6 +1533,47 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 /* Only the newest sheet shows; the one under it comes back when it closes */
 .modal-overlay.sheet.show.is-under { visibility: hidden; pointer-events: none; }
 .modal-overlay.sheet.is-over::before { transition: none; }
+
+/* —— Motion (motion.js) —— */
+.seg-control, .forecast-range-toggle, .activity-range-chips, .activity-account-segments { position: relative; isolation: isolate; }
+.m-pill { position: absolute; z-index: 0; pointer-events: none; }
+.m-gliding .is-active, .m-gliding [aria-pressed="true"] { background: transparent !important; box-shadow: none !important; }
+@keyframes m-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.m-shake { animation: m-shake 300ms ease-out; }
+[aria-invalid="true"], .amount-wrap:has([aria-invalid="true"]) { outline: 1.5px solid var(--danger) !important; outline-offset: 2px; border-radius: var(--radius-input); }
+.amount-wrap:has([aria-invalid="true"]) { box-shadow: none; }
+.amount-wrap [aria-invalid="true"], .add-amount-display [aria-invalid="true"], .balance-input-wrap [aria-invalid="true"] { outline: none !important; box-shadow: none !important; border-color: transparent !important; }
+@keyframes m-pulse { 45% { transform: scale(1.06); } }
+.m-pulse { animation: m-pulse 300ms var(--ease); transform-origin: left center; }
+.m-roll { display: inline-block; clip-path: inset(-.08em 0); }
+.m-roll-up, .m-roll-down { display: inline-block; position: relative; animation: m-roll-up 250ms var(--ease) both; }
+.m-roll-down { animation-name: m-roll-down; }
+.m-roll-up::before, .m-roll-down::before { content: attr(data-old); position: absolute; left: 0; top: -100%; }
+.m-roll-down::before { top: 100%; }
+@keyframes m-roll-up { from { transform: translateY(100%); } }
+@keyframes m-roll-down { from { transform: translateY(-100%); } }
+@keyframes m-enter { from { opacity: 0; transform: translateY(10px); } }
+.m-enter { animation: m-enter 220ms var(--ease) backwards; animation-delay: calc(var(--m-i, 0) * 40ms); }
+@keyframes m-page { from { opacity: 0; transform: translateX(24px); } }
+.settings-page:not([hidden]) { animation: m-page 220ms var(--ease); }
+.m-check { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: var(--success); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.m-check path { stroke-dasharray: 1; animation: m-draw 250ms 100ms ease-out backwards; }
+@keyframes m-draw { from { stroke-dashoffset: 1; } }
+.m-swap { display: inline-grid; width: 20px; height: 20px; margin-right: 6px; }
+.m-swap svg { grid-area: 1 / 1; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: opacity 200ms var(--ease), filter 200ms var(--ease), transform 200ms var(--ease); }
+.m-swap svg:last-child, .is-done .m-swap svg:first-child { opacity: 0; filter: blur(4px); transform: scale(.6); }
+.is-done .m-swap svg:last-child { opacity: 1; filter: none; transform: none; color: var(--success); }
+.m-decode { position: relative; color: transparent !important; }
+.m-decode::after { content: attr(data-scramble); position: absolute; inset: 0; padding: inherit; color: var(--text-dim); }
+/* While something loads its place is held in the final shape */
+@keyframes m-skeleton { 50% { opacity: .55; } }
+.is-loading.receipt-thumb, .is-loading.receipt-modal-img { background: var(--raised); animation: m-skeleton 1.2s ease-in-out infinite; }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 250ms; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+/* The card keeps its size and fades while its box grows; the tab bar stays on top */
+::view-transition-old(m-expand), ::view-transition-new(m-expand) { height: 100%; width: 100%; object-fit: none; object-position: left top; }
+::view-transition-old(m-expand) { animation-duration: 120ms; }
+.m-expanding .bottom-tab-bar { view-transition-name: m-tabs; }
+::view-transition-group(m-expand) { background: var(--bg); border-radius: var(--radius-card); overflow: clip; }
 
 /* Sheets / modals */
 .modal-overlay {
@@ -2427,7 +2459,7 @@ a.settings-row-btn { text-decoration: none; }
 
 .seg-control {
   display: inline-flex;
-  background: var(--raised);
+  background: var(--track);
   border-radius: var(--radius-pill);
   padding: 2px;
   gap: 2px;
@@ -2445,11 +2477,6 @@ a.settings-row-btn { text-decoration: none; }
   min-height: 32px;
   cursor: pointer;
   white-space: nowrap;
-}
-.seg-btn.is-active {
-  background: var(--card);
-  color: var(--text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 .report-chart-card { margin-bottom: var(--sp-4); }
 .report-chart-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
@@ -2536,22 +2563,32 @@ a.settings-row-btn { text-decoration: none; }
 .report-recur-onetime-meta { font-weight: 500; font-size: 12px; }
 .report-recur-onetime[open] { background: var(--raised); border-style: solid; }
 
-.toast {
-  position: fixed;
-  left: 50%;
+.toast-stack {
+  position: fixed; left: 0; right: 0; z-index: 6000;
   bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tab-bar-h) + var(--sp-4));
-  transform: translateX(-50%) translateY(20px);
-  background: var(--raised);
-  color: var(--text);
+  display: grid; justify-items: center; align-items: end; pointer-events: none;
+}
+html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, not on it */
+.toast {
+  grid-area: 1 / 1; z-index: 3;
+  display: flex; align-items: center; gap: var(--sp-2);
+  background: var(--raised); color: var(--text);
   padding: var(--sp-3) var(--sp-5);
-  border-radius: var(--radius-pill);
+  border-radius: 24px;
   font-size: 15px; font-weight: 600;
-  opacity: 0; pointer-events: none;
+  opacity: 0; transform: translateY(20px);
   transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease);
-  z-index: 6000;
   max-width: 85vw;
 }
-.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.show { opacity: 1; transform: none; }
+/* Older messages sit behind the newest one; a tap or hover spreads them out */
+.toast.is-behind { z-index: calc(3 - var(--depth)); box-shadow: 0 0 0 1px var(--sep); }
+.toast.is-behind.show { transform: translateY(calc(var(--depth) * -8px)) scale(calc(1 - var(--depth) * .06)); }
+.toast.is-behind { height: 44px; white-space: nowrap; overflow: hidden; }
+.toast-stack:not(:hover) .toast.is-behind { color: transparent; }
+.toast-stack:not(:hover) .toast.is-behind .m-check { opacity: 0; }
+.toast-stack.has-older .toast { pointer-events: auto; box-shadow: 0 0 0 1px var(--sep), 0 4px 16px rgba(0, 0, 0, .25); }
+.toast-stack.has-older:hover .toast.is-behind { transform: translateY(calc(var(--depth) * (-100% - 8px))); opacity: 1; }
 
 .undo-toast {
   position: fixed;
@@ -2587,7 +2624,8 @@ a.settings-row-btn { text-decoration: none; }
 .save-hint { font-size: 13px; color: var(--text-dim); text-align: center; min-height: 1.2em; }
 
 .receipt-preview { width: 56px; height: 56px; border-radius: var(--radius-input); object-fit: cover; }
-.receipt-modal-img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--radius-input); }
+.receipt-modal-img { width: 100%; height: min(50vh, 360px); object-fit: contain; border-radius: var(--radius-input); background: var(--raised); }
+#saveBtn:disabled { pointer-events: none; } /* taps reach the sheet, which shows what is missing */
 
 .btn-row { display: flex; gap: var(--sp-3); margin-top: var(--sp-4); }
 
@@ -2832,13 +2870,17 @@ a.settings-row-btn { text-decoration: none; }
 .forecast-chart-title { font-size: 17px; font-weight: 700; margin: 0; }
 .forecast-chart-sub { font-size: 13px; color: var(--text-dim); margin: 2px 0 0; white-space: nowrap; }
 .forecast-range-toggle {
-  display: flex; background: var(--raised); border-radius: 8px; padding: 2px; flex-shrink: 0;
+  display: flex; background: var(--track); border-radius: 8px; padding: 2px; flex-shrink: 0;
 }
 .forecast-range-btn {
   border: none; background: transparent; color: var(--text-dim); font-size: 12px; font-weight: 600;
   padding: 5px 7px; border-radius: 6px; min-width: 34px;
 }
-.forecast-range-btn[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+/* The chosen option, the same in every switch */
+.seg-btn.is-active, .forecast-range-btn[aria-pressed="true"], .activity-range-chip[aria-pressed="true"], .activity-account-segment[aria-pressed="true"] {
+  background: var(--pill); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .16);
+}
+.seg-btn, .forecast-range-btn, .activity-range-chip, .activity-account-segment { position: relative; z-index: 1; transition: color var(--fast) var(--ease), transform var(--fast) var(--ease); }
 .forecast-chart-wrap { position: relative; margin: 0 -4px; opacity: 1; transition: opacity 0.2s ease; }
 .forecast-chart-wrap.is-loading { opacity: 0.35; }
 .forecast-chart-canvas { width: 100%; height: auto; display: block; }
