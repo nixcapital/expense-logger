@@ -46,7 +46,7 @@ const cents = (n) => Math.round(n * 100);
 async function run() {
   await new Promise((r) => server.listen(PORT, r));
   const browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: { width: 428, height: 926 } });
+  const context = await browser.newContext({ viewport: { width: 428, height: 926 }, serviceWorkers: 'block' });
   await context.route(WORKER + '/**', async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -129,7 +129,7 @@ async function run() {
   assert.deepStrictEqual(acks, [], 'no ack until every review is saved');
   await page.click('#importConfirmBtn');
   await page.waitForFunction(() => !document.querySelector('#importModal.show'));
-  await page.waitForTimeout(300);
+  for (let i = 0; i < 40 && !acks.length; i++) await page.waitForTimeout(250);
   assert.deepStrictEqual(acks, ['batch-1'], 'ack after both commits');
 
   const after = await ledger();
