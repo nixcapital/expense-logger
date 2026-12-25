@@ -44,7 +44,7 @@ try {
   };
   const active = async (name) => {
     for (let i = 0; i < 100; i++) {
-      const keys = await cacheKeys();
+      const keys = await cacheKeys().catch(() => []); // the app may be reloading right now
       if (keys.some((k) => k.endsWith(name)) && !keys.some((k) => k.startsWith('expense-logger-') && !k.endsWith(name))) return keys;
       await page.waitForTimeout(100);
     }
@@ -77,8 +77,11 @@ try {
   // A missing icon does not block an update; a missing app file does.
   await page.evaluate(() => sessionStorage.removeItem('expenseLogger.swReloadGuard'));
   missing = JSON.parse(readFileSync(join(ROOT, 'icons/icons.json')))[0] + '.svg';
+  before = loads;
   await update('icon');
   await active('-icon');
+  for (let i = 0; i < 60 && loads === before; i++) await page.waitForTimeout(100);
+  await page.waitForFunction(() => window.__elBootCompleted);
   missing = '/forecast.js';
   await update('bad').catch(() => {});
   await page.waitForTimeout(1500);
