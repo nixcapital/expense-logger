@@ -693,6 +693,17 @@ const octOther = built196.events.filter(function (e) {
 });
 assert.ok(octOther.length >= 1, 'second recurring without ledger row still in October');
 
+console.log('forecast-test: the lowest point only looks ahead');
+{
+  const sim = FC.simulateBalanceTimeline({
+    nowMs: ts(2026, 9, 16), startingBalance: 3000, checkingId: CHECKING, transferPairs: [], recurringItems: [], dailySpend: 0, chartDays: 30,
+    entries: [{ id: 'pay', amount: 2300, categoryId: 'income', note: 'PAY', ts: ts(2026, 9, 16), isDeposit: true, accountId: CHECKING }]
+  });
+  assert.ok(sim.points.some((p) => p.balance === 700), 'the chart still shows the days before payday');
+  assert.strictEqual(sim.lowestInWindow.balance, 3000);
+  assert.strictEqual(sim.lowestInWindow.ts, sim.points.find((p) => p.today).ts);
+}
+
 console.log('forecast-test: a recurring item is counted once (#162)');
 {
   const monthly = (note, amount, extra) => [3, 4, 5, 6, 7, 8, 9].map((m) => Object.assign(

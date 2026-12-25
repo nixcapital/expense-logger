@@ -1752,10 +1752,6 @@
       forecastWarn('simulate forward iteration cap', { simGuard: simGuard, maxLook: maxLook });
       partialTimeline = true;
     }
-    histPoints.forEach(function (p) {
-      if (p.ts > chartEnd) return;
-      if (p.balance < lowestInWindow.balance) lowestInWindow = { balance: p.balance, ts: p.ts };
-    });
 
     var neverRunsOut = lastsUntil == null;
     var daysAway = lastsUntil != null ? Math.round((lastsUntil - nowMs) / MS_DAY) : null;
