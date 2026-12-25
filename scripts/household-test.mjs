@@ -132,7 +132,12 @@ async function run() {
   assert.ok(!backupJson.includes(SYNC_KEY), 'snapshot doc excludes sync key');
   assert.ok(!backupJson.includes(DEVICE), 'snapshot doc excludes device token');
 
-  const briefCall = calls.find((c) => c.path === '/brief');
+  // The brief goes up right after the snapshot.
+  let briefCall = null;
+  for (let i = 0; i < 40 && !briefCall; i++) {
+    briefCall = calls.find((c) => c.path === '/brief');
+    if (!briefCall) await page.waitForTimeout(250);
+  }
   assert.ok(briefCall, 'brief uploaded');
 
   // Format 1 and 2 restore still work (from sync-pair-test pattern)
