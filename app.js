@@ -10732,7 +10732,7 @@
     });
 
     navigator.serviceWorker.register('sw.js').then(function (reg) {
-      if (reg.update) reg.update();
+      if (reg.update) reg.update().catch(function () {});
       reg.addEventListener('updatefound', function () {
         var nw = reg.installing;
         if (!nw) return;
