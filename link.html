@@ -6,7 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <title>Expense Logger · Link a bank</title>
 <!-- Plaid Link (plan #46), Safari only; also the OAuth redirect page. No secrets: the setup code
-     lives in this tab's sessionStorage until linking ends and is sent as "Authorization: Setup <code>". -->
+     lives in this tab's sessionStorage until linking ends, fails or is cancelled, and is sent as
+     "Authorization: Setup <code>" only to a Worker that was typed, confirmed or linked before. -->
 <style>
   body { font: 17px -apple-system, system-ui, sans-serif; background: #0B0C10; color: #F2F3F5; margin: 0; padding: 24px 20px; }
   p, label { color: #9AA0AA; line-height: 1.4; } label { display: block; font-size: 13px; margin: 16px 0 6px; }
@@ -36,9 +37,18 @@
   var K = { worker: 'elLink.worker', code: 'elLink.code', token: 'elLink.linkToken', update: 'elLink.update' };
   var $ = function (id) { return document.getElementById(id); };
   var linked = null;
+  var TRUSTED = 'elLink.trustedWorker'; // localStorage: the Worker this browser last linked with
+  var fromLink = ''; // Worker origin named by ?worker=, until the person confirms it
 
   function say(t) { $('msg').textContent = t; }
   function clearSession() { Object.keys(K).forEach(function (k) { S.removeItem(K[k]); }); }
+  // Keeps the Worker and update id so trying again needs only the code.
+  function forgetCode() { S.removeItem(K.code); S.removeItem(K.token); $('code').value = ''; }
+  function originOf(url) {
+    try { var u = new URL(url); return u.protocol === 'https:' && !u.username && !u.password ? u.origin : ''; } catch (e) { return ''; }
+  }
+  function trusted() { try { return localStorage.getItem(TRUSTED) || ''; } catch (e) { return ''; } }
+  function trustWorker() { try { localStorage.setItem(TRUSTED, originOf(S.getItem(K.worker))); } catch (e) {} }
 
   function call(path, body) {
     return fetch(S.getItem(K.worker) + path, {
@@ -68,9 +78,9 @@
       var cfg = {
         token: S.getItem(K.token),
         onSuccess: function (publicToken, meta) {
-          if (S.getItem(K.update)) { clearSession(); $('start').hidden = true; say('Reconnected. Go back to Expense Logger and sync.'); return; }
+          if (S.getItem(K.update)) { trustWorker(); clearSession(); $('start').hidden = true; say('Reconnected. Go back to Expense Logger and sync.'); return; }
           linked = { publicToken: publicToken, meta: meta || {} }; showMap(); },
-        onExit: function (err) { say(err ? 'Plaid closed: ' + (err.error_code || 'error') : 'Linking cancelled'); }
+        onExit: function (err) { forgetCode(); say(err ? 'Plaid closed: ' + (err.error_code || 'error') : 'Linking cancelled'); }
       };
       if (redirectUri) cfg.receivedRedirectUri = redirectUri;
       window.Plaid.create(cfg).open();
@@ -102,8 +112,15 @@
 
   $('go').addEventListener('click', function () {
     var w = $('worker').value.trim().replace(/\/+$/, '');
-    if (!/^https:\/\/[^\s]+$/i.test(w)) { say('Enter the Worker URL (https://…)'); return; }
+    var origin = originOf(w);
+    if (!origin) { say('Enter the Worker URL (https://…)'); return; }
     if (!$('code').value) { say('Enter the setup code'); return; }
+    if (origin === fromLink) {
+      fromLink = '';
+      $('go').textContent = 'Send the code to this Worker';
+      say('Your setup code will go to ' + new URL(origin).host + '. Check it matches the Worker in Settings, Bank sync.');
+      return;
+    }
     S.setItem(K.worker, w);
     S.setItem(K.code, $('code').value);
     say('Starting Plaid…');
@@ -111,7 +128,7 @@
     call('/link/token', upd ? { itemId: upd } : {}).then(function (d) {
       S.setItem(K.token, d.linkToken);
       return openLink(null);
-    }).catch(function (e) { say(e.message); });
+    }).catch(function (e) { forgetCode(); say(e.message); });
   });
 
   $('save').addEventListener('click', function () {
@@ -122,6 +139,7 @@
     if (!Object.keys(map).length) { say('Choose at least one account'); return; }
     var inst = linked.meta.institution && linked.meta.institution.name;
     call('/link/exchange', { public_token: linked.publicToken, institution: inst || '', accountMap: map }).then(function () {
+      trustWorker();
       clearSession();
       $('map').hidden = true;
       say('Linked. Go back to Expense Logger and sync.');
@@ -135,7 +153,13 @@
     if (/oauth_state_id/.test(window.location.search)) return;
     if (!u) { S.removeItem(K.update); return; }
     S.setItem(K.update, u);
-    if (q.get('worker')) $('worker').value = q.get('worker');
+    var named = originOf(q.get('worker') || '');
+    if (named && trusted() && named !== trusted()) {
+      say('This link names a different Worker than the one you linked with, so it was not filled in. Open Reconnect from Settings, Bank sync, or type the Worker URL.');
+    } else if (named) {
+      $('worker').value = q.get('worker');
+      if (named !== trusted()) fromLink = named;
+    }
     document.querySelector('h1').textContent = 'Reconnect your bank';
     $('go').textContent = 'Reconnect with Plaid';
   })();
@@ -144,7 +168,7 @@
   if (/[?&]oauth_state_id=/.test(window.location.search)) {
     if (S.getItem(K.token) && S.getItem(K.worker)) {
       say('Finishing bank login…');
-      openLink(window.location.href).catch(function (e) { say(e.message); });
+      openLink(window.location.href).catch(function (e) { forgetCode(); say(e.message); });
     } else {
       say('This tab lost the link session. Start again.');
     }

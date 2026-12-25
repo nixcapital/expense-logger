@@ -201,9 +201,13 @@ async function run() {
     const p = window.ExpenseLoggerTest.parseMoneyInput;
     return {
       eu: p('2378,42'),
-      invalid: p('abc')
+      invalid: p('abc'),
+      good: ['$1,250', '1,250,000.5', '$ 1,250.50', '(1,250)', '-$50', '$-50', '.5', '1250.'].map(p),
+      ambiguous: ['1,25.00', '1.234,56', '1,2,5', '12,3456', '1.2.3', '5-3', '1e3'].map(p)
     };
   });
+  assert.deepStrictEqual(parseChecks.good, [1250, 1250000.5, 1250.5, -1250, -50, -50, 0.5, 1250]);
+  assert.ok(parseChecks.ambiguous.every(Number.isNaN), 'ambiguous: ' + parseChecks.ambiguous);
   assert.strictEqual(parseChecks.eu, 2378.42);
   assert.ok(Number.isNaN(parseChecks.invalid));
 
