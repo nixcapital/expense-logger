@@ -37,14 +37,22 @@ try {
   let loads = 0;
   page.on('load', () => { loads++; });
   const url = `http://127.0.0.1:${PORT}/index.html`;
-  const cacheKeys = () => page.evaluate(() => caches.keys());
+  // An update may reload the page in the middle of a look at the caches: look again then.
+  const cacheKeys = async () => {
+    for (let i = 0; ; i++) {
+      try { return await page.evaluate(() => caches.keys()); } catch (e) {
+        if (i === 5 || !/context was destroyed|navigation/i.test(String(e))) throw e;
+        await page.waitForLoadState('load');
+      }
+    }
+  };
   const update = (name) => {
     release = name;
     return page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()).then(() => {}));
   };
   const active = async (name) => {
     for (let i = 0; i < 100; i++) {
-      const keys = await cacheKeys().catch(() => []); // the app may be reloading right now
+      const keys = await cacheKeys();
       if (keys.some((k) => k.endsWith(name)) && !keys.some((k) => k.startsWith('expense-logger-') && !k.endsWith(name))) return keys;
       await page.waitForTimeout(100);
     }
@@ -81,6 +89,7 @@ try {
   await update('icon');
   await active('-icon');
   for (let i = 0; i < 60 && loads === before; i++) await page.waitForTimeout(100);
+  assert.strictEqual(loads, before + 1, 'reloads into the update');
   await page.waitForFunction(() => window.__elBootCompleted);
   missing = '/forecast.js';
   await update('bad').catch(() => {});

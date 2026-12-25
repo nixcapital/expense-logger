@@ -11,17 +11,23 @@ This queue was written at 1.9.1. Bank sync (2.x, #46) and the household copy (#6
 | 1.9.2 to 1.9.9 | 1.9.2 to 1.9.9 (some steps were renumbered) |
 | 1.9.11 Import categories without `prompt()` | 2.6.5 (#94) |
 | 1.13.1 and 1.14.3 In-app confirms, with the count that moves | 2.6.6 (#95) |
+| 1.12.0 Edit or pause a recurring item, and 1.12.2 its account | 2.7.0 (#96) |
+| 1.13.4 One `roundRect` | 2.8.3 (#119) |
+| 1.13.0 Budgets ignore Income | 2.8.6 (#128) |
+| 1.12.3 Activity search | 2.9.0 (#129) |
+| 1.13.3 Pinch zoom | 2.9.1 (#130) |
+| 1.11.0 Rename an account | 2.10.0 (#131) |
+| 1.9.10 Card refunds lower what you owe | 2.10.2 (#141), bank sync included |
+| 1.14.0 Install survives a missing icon | 2.10.3 (#148) |
+| 1.14.1 List skipped import rows | 2.11.0 (#149) |
+| 1.13.2 Income group in Reports | 2.12.0 (#151) |
+| 1.12.1 No double count of a recurring item and a detected bill | 2.12.1 (#162) |
 
 ### In open pull requests or task issues
 
 | Step | Issue |
 | --- | --- |
-| 1.11.0 Rename an account | #131 |
-| 1.12.0 Edit or pause a recurring item, and 1.12.2 its account | #96 |
-| 1.12.3 Activity search | #129 |
-| 1.13.0 Budgets ignore Income | #128 |
-| 1.13.3 Pinch zoom | #130 |
-| 1.13.4 One `roundRect` | #119 |
+| 1.10.0 to 1.10.2 Receipts in the backup file | #144 |
 
 Bug fixes from the December review are tracked in #100, not here.
 
@@ -29,14 +35,8 @@ Bug fixes from the December review are tracked in #100, not here.
 
 | Step | Note |
 | --- | --- |
-| 1.9.10 Card refunds lower what you owe | CSV import only. Check it against bank sync first |
-| 1.10.0 to 1.10.2 Receipts in the backup file | The largest gap: the normal backup leaves receipt photos out. JSON export has them |
 | 1.11.1 to 1.11.4 More than one credit card or bank account | Only worth doing if a second card or bank is added |
-| 1.12.1 No double count of a recurring item and a detected bill | Partly covered in 1.9.6. Check what is left |
-| 1.13.2 Income group in Reports | |
-| 1.14.0 Install survives a missing icon | |
-| 1.14.1 List skipped import rows | The review shows counts only |
-| 1.14.2 Warn before a large import fills storage | A failed save already rolls back |
+| 1.14.2 Warn before a large import fills storage | Skip. The browser's estimate does not measure the storage the ledger uses, and a failed save already puts everything back |
 | Phase 8 | Suggestions. Need a yes from Tri |
 
 ---

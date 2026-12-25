@@ -68,7 +68,7 @@ async function encryptDoc(page, entryId) {
   return page.evaluate(async ({ pass, entryId }) => {
     const doc = {
       backupFormat: 2,
-      appVersion: '2.12.0',
+      appVersion: '2.12.1',
       createdAt: new Date().toISOString(),
       storage: {
         'expenseLogger.entries.v1': JSON.stringify([
@@ -226,8 +226,7 @@ async function run() {
   await new Promise((r) => server.listen(PORT, r));
   const browser = await chromium.launch();
   const context = await browser.newContext({
-    serviceWorkers: 'block',
-    viewport: { width: 428, height: 926 },
+    serviceWorkers: 'block', viewport: { width: 428, height: 926 },
     colorScheme: 'dark'
   });
   await mockWorker(context);

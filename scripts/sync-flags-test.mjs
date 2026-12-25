@@ -106,7 +106,7 @@ async function run() {
   assert.match(await page.locator('#importRowList').innerText(), /Bank removed this/);
   await confirm();
   await page.waitForFunction(() => !document.querySelector('#importModal.show'));
-  await page.waitForTimeout(300);
+  for (let i = 0; i < 40 && acks.length < 1; i++) await page.waitForTimeout(250);
   let L = await ledger();
   assert.strictEqual(cents(L['e-amt'].amount), 1234, 'original untouched until accepted');
   assert.ok(L['e-gone'], 'removed row still present until deleted');
@@ -127,7 +127,7 @@ async function run() {
   await page.click('[data-bank-change]');
   await confirm();
   await page.waitForFunction(() => !document.querySelector('#importModal.show'));
-  await page.waitForTimeout(300);
+  for (let i = 0; i < 40 && acks.length < 2; i++) await page.waitForTimeout(250);
   L = await ledger();
   assert.strictEqual(cents(L['e-amt'].amount), 1500, 'accepted change applied');
   assert.strictEqual(L['e-amt'].note, 'Blue Bottle Coffee');
