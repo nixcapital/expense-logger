@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.13.2">
-<link rel="stylesheet" href="icon-animations.css?v=2.13.2">
+<link rel="stylesheet" href="styles.css?v=2.14.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.14.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -338,8 +338,6 @@
   </div>
   <div id="reportMonthBackdrop" class="report-month-backdrop" hidden aria-hidden="true"></div>
 
-  <button type="button" class="btn-secondary pill-btn pill-btn-with-icon" id="openWrappedBtn"><span data-ui-icon="ui-sparkles" data-ui-icon-size="sm" aria-hidden="true"></span> Spending Wrapped</button>
-  <button class="btn-secondary pill-btn" id="reportExportPdfBtn" type="button">Print / Save as PDF</button>
   <div id="reportBody"></div>
   <details class="card collapsible no-print">
     <summary class="collapsible-summary">Yearly summary
@@ -347,6 +345,10 @@
     </summary>
     <div id="yearlySummary"></div>
   </details>
+  <div class="inset-card report-actions no-print">
+    <button type="button" class="settings-row-btn" id="openWrappedBtn">Spending Wrapped <span class="chevron" aria-hidden="true">›</span></button>
+    <button type="button" class="settings-row-btn" id="reportExportPdfBtn">Print or save as PDF <span class="chevron" aria-hidden="true">›</span></button>
+  </div>
 </section>
 
 <!-- TAB: SETTINGS -->
@@ -1089,12 +1091,12 @@
     </div>
   </div>
 </div>
-<script src="icon-system.js?v=2.13.2"></script>
-<script src="forecast.js?v=2.13.2"></script>
-<script src="wrapped.js?v=2.13.2"></script>
-<script src="brief.js?v=2.13.2"></script>
-<script src="household-crypto.js?v=2.13.2"></script>
-<script src="app.js?v=2.13.2"></script>
+<script src="icon-system.js?v=2.14.0"></script>
+<script src="forecast.js?v=2.14.0"></script>
+<script src="wrapped.js?v=2.14.0"></script>
+<script src="brief.js?v=2.14.0"></script>
+<script src="household-crypto.js?v=2.14.0"></script>
+<script src="app.js?v=2.14.0"></script>
 <script>
 (function () {
   'use strict';

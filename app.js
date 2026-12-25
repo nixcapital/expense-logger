@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.13.2';
+  var APP_VERSION = '2.14.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -3142,14 +3142,15 @@
       var prev = months[idx - 1].total;
       var diff = cur.total - prev;
       if (cur.total === 0 && prev === 0) {
-        parts.push('No spending in ' + label + ' or the prior month.');
+        parts.push('No spending in ' + label + ' or the month before.');
       } else {
         var pct = prev > 0 ? Math.round((diff / prev) * 100) : (cur.total > 0 ? 100 : 0);
         var arrow = diff > 0 ? '↑' : diff < 0 ? '↓' : '→';
         var tone = diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat';
         parts.push('<span class="trend-pill ' + tone + '">' + arrow + ' ' + fmtMoneyDisplay(Math.abs(diff))
           + (prev > 0 ? ' (' + (diff >= 0 ? '+' : '') + pct + '%)' : '')
-          + '</span> <span class="trend-words">' + label + ' vs prior month</span>');
+          + '</span> <span class="trend-words">' + (isSameMonth(Date.now(), cur.y, cur.m) ? 'so far, vs all of ' : 'vs ')
+          + new Date(months[idx - 1].y, months[idx - 1].m, 1).toLocaleDateString(undefined, { month: 'long' }) + '</span>');
       }
     } else if (months.length === 1) {
       parts.push(cur.total > 0
@@ -3157,9 +3158,9 @@
         : 'No spending in ' + label + ' yet.');
     }
     if (avg > 0 && withSpend.length > 1) {
-      parts.push('<span class="report-avg-chip">Avg ' + fmtMoneyDisplay(avg) + ' across months with spending</span>');
+      parts.push('<span class="report-avg-chip">Average month ' + fmtMoneyDisplay(avg) + '</span>');
     }
-    return parts.join(' · ');
+    return parts.join('');
   }
 
   var reportChartAnimGen = 0;
@@ -3170,8 +3171,8 @@
   var reportChartBlockClickUntil = 0;
 
   function reportChartLayout(monthCount, containerW) {
-    var padL = 10;
-    var padR = 10;
+    var padL = 1;
+    var padR = 30; // room for the "Avg" label
     var padT = 10;
     var padB = 28;
     var chartH = 196;
@@ -3179,7 +3180,9 @@
     var cw = Math.max(260, containerW || 300);
     var barW = Math.floor((cw - padL - padR - barGap * (monthCount - 1)) / monthCount);
     barW = Math.max(22, barW);
-    if (monthCount <= 6) barW = Math.min(40, barW);
+    if (monthCount <= 6) barW = Math.min(44, barW);
+    // Spread the bars over the whole width instead of leaving the right side empty.
+    if (monthCount > 1) barGap = Math.max(barGap, (cw - padL - padR - monthCount * barW) / (monthCount - 1));
     var chartW = padL + padR + monthCount * barW + barGap * (monthCount - 1);
     var fits = chartW <= cw + 1;
     if (fits && chartW < cw) chartW = cw;
@@ -3212,7 +3215,7 @@
       var avgY = padT + plotH - (avg / max) * plotH;
       svg += '<line class="report-avg-line" x1="' + padL + '" y1="' + avgY + '" x2="' + (chartW - padR)
         + '" y2="' + avgY + '" stroke-dasharray="4 4" />';
-      svg += '<text class="report-avg-label" x="' + (chartW - padR - 2) + '" y="' + (avgY - 5) + '" text-anchor="end">Avg</text>';
+      svg += '<text class="report-avg-label" x="' + (chartW - 1) + '" y="' + (avgY + 4) + '" text-anchor="end">Avg</text>';
     }
     months.forEach(function (mo, i) {
       var x = padL + i * (barW + barGap);
@@ -3252,7 +3255,7 @@
   function animateReportChart(months, selY, selM, scrollEl, windowAnimDir) {
     var wrap = document.getElementById('reportChartSvgWrap');
     if (!wrap) return;
-    var containerW = scrollEl ? scrollEl.clientWidth : 300;
+    var containerW = wrap.clientWidth || 300;
     var layout = reportChartLayout(months.length, containerW);
     reportChartAnimGen += 1;
     var gen = reportChartAnimGen;
@@ -3341,12 +3344,13 @@
     return { multi: multi, oneTime: oneTime };
   }
 
-  function renderReportTxRow(e) {
+  function renderReportTxRow(e, extra) {
     var d = new Date(e.ts);
     var cat = getCat(e.categoryId);
     var day = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    var text = escHtml(cat.name) + (e.note ? ' — ' + escHtml(e.note) : '');
-    return '<tr><td class="report-tx-date">' + day + '</td><td class="report-cat-cell">'
+    var note = String(e.note || '').trim();
+    var text = note ? escHtml(note) + '<span class="report-tx-cat">' + escHtml(cat.name) + '</span>' : escHtml(cat.name);
+    return '<tr' + (extra ? ' class="report-tx-extra"' : '') + '><td class="report-tx-date">' + day + '</td><td class="report-cat-cell">'
       + '<span class="report-tx-label">' + iconBadge(cat, 'xs')
       + '<span class="report-tx-label-text">' + text + '</span></span></td>'
       + '<td class="report-tx-amt">' + fmtMoneyDisplay(e.amount) + '</td></tr>';
@@ -3396,6 +3400,9 @@
     return '<button type="button" class="seg-btn' + (active ? ' is-active' : '') + '" ' + dataAttr + '="' + value + '">' + label + '</button>';
   }
 
+  var REPORT_TX_FIRST = 10;
+  var reportTxShowAll = false;
+  var lastReportTxMonth = '';
   var reportBodyWired = false;
   function wireReportBody() {
     if (reportBodyWired || !$reportBody) return;
@@ -3422,6 +3429,11 @@
           saveUI();
           renderReport();
         }
+        return;
+      }
+      if (e.target.closest('#reportTxAllBtn')) {
+        reportTxShowAll = true;
+        renderReport();
         return;
       }
       var sortBtn = e.target.closest('[data-report-sort]');
@@ -4737,11 +4749,11 @@
     }).sort(function (a, b) { return b.ts - a.ts; });
     if (!list.length) return '';
     var total = list.reduce(function (sum, e) { return sum + e.amount; }, 0);
-    return '<div class="report-section" id="reportIncome"><h3>Income</h3>'
+    return '<div class="card" id="reportIncome"><div class="report-section-head"><h2 class="card-title">Income</h2>'
+      + '<strong>' + fmtMoneyDisplay(total) + '</strong></div>'
       + '<table class="report-table report-tx-table"><thead><tr><th>Date</th><th>Note</th><th>Amount</th></tr></thead><tbody>'
-      + list.map(renderReportTxRow).join('')
-      + '<tr><td colspan="2"><strong>Total</strong></td><td><strong>' + fmtMoneyDisplay(total) + '</strong></td></tr></tbody></table>'
-      + '<p class="hint">Not part of the spending total above.</p></div>';
+      + list.map(function (e) { return renderReportTxRow(e); }).join('')
+      + '</tbody></table></div>';
   }
 
   function renderReport() {
@@ -4767,7 +4779,8 @@
     var html = '';
     html += '<div class="card report-chart-card">';
     html += '<div class="report-chart-head">';
-    html += '<h2 class="card-title">Spending over time</h2>';
+    html += '<div><div class="report-label">Spent in ' + monthName(new Date(y, m, 1)) + '</div>';
+    html += '<div class="report-total">' + fmtMoneyDisplay(data.total) + '</div></div>';
     html += '<div class="seg-control report-chart-toolbar no-print" role="group" aria-label="Chart range">';
     html += segButton('data-report-range', '6', '6 mo', rangeMonths === 6);
     html += segButton('data-report-range', '12', '12 mo', rangeMonths === 12);
@@ -4777,59 +4790,50 @@
     html += '<div id="reportChartSvgWrap"></div>';
     html += '</div></div>';
 
-    html += '<div class="card">';
-    html += '<div class="report-header">';
-    html += '<h2>' + monthName(new Date(y, m, 1)) + '</h2>';
-    html += '<div class="report-total">' + fmtMoneyDisplay(data.total) + '</div>';
-    html += '<div class="hint">' + data.entries.length + ' transaction' + (data.entries.length === 1 ? '' : 's') + '</div>';
-    html += '</div>';
-
+    // One list for spending and budgets. A budget with nothing spent yet still shows, at the end.
     var rows = categories
-      .map(function (c) { return { c: c, amt: data.byCat[c.id] || 0 }; })
-      .filter(function (r) { return r.amt > 0; })
+      .map(function (c) { return { c: c, amt: data.byCat[c.id] || 0, limit: budgetFor(c.id) }; })
+      .filter(function (r) { return r.amt > 0 || r.limit > 0; })
       .sort(function (a, b) { return b.amt - a.amt; });
-
     if (rows.length > 0) {
-      html += '<div class="report-section">';
-      html += '<h3>By category</h3>';
-      html += '<table class="report-table"><thead><tr><th>Category</th><th>Share</th><th>Amount</th></tr></thead><tbody>';
+      html += '<div class="card" id="reportCategories"><h2 class="card-title">By category</h2>';
       rows.forEach(function (r) {
-        html += '<tr><td class="report-cat-cell">' + iconBadge(r.c, 'xs') + ' ' + escHtml(r.c.name) + '</td><td>' + pctLabel(r.amt, data.total) + '</td><td>' + fmtMoneyDisplay(r.amt) + '</td></tr>';
+        var over = r.limit > 0 && r.amt > r.limit;
+        html += '<div class="legend-row report-cat-row"><span class="name">' + iconBadge(r.c, 'sm') + '<span>' + escHtml(r.c.name)
+          + (r.amt > 0 ? '<span class="report-share">' + pctLabel(r.amt, data.total) + '</span>' : '') + '</span></span>'
+          + '<span class="amt' + (over ? ' over' : '') + '">' + fmtMoneyDisplay(r.amt)
+          + (r.limit > 0 ? '<span class="legend-limit"> of ' + fmtMoneyDisplay(r.limit) + '</span>' : '') + '</span>'
+          + (r.limit > 0 ? '<div class="legend-budget-bar"><div class="legend-budget-fill' + (over ? ' over' : '') + '" style="width:'
+            + Math.min(100, (r.amt / r.limit) * 100) + '%"></div></div>' : '')
+          + '</div>';
       });
-      html += '</tbody></table></div>';
+      html += '</div>';
     }
 
-    var budgetRows = categories.filter(function (c) { return budgetFor(c.id) > 0; });
-    if (budgetRows.length > 0) {
-      html += '<div class="report-section">';
-      html += '<h3>Budget status</h3>';
-      html += '<table class="report-table"><thead><tr><th>Category</th><th>Limit</th><th>Spent</th></tr></thead><tbody>';
-      budgetRows.forEach(function (c) {
-        var spent = data.byCat[c.id] || 0;
-        var over = spent > budgets[c.id];
-        html += '<tr><td class="report-cat-cell">' + iconBadge(c, 'xs') + ' ' + escHtml(c.name)
-          + (over ? ' ' + uiIcon('ui-alert', 'xs') : '') + '</td><td>' + fmtMoneyDisplay(budgets[c.id]) + '</td><td style="color:' + (over ? 'var(--danger)' : 'inherit') + '">' + fmtMoneyDisplay(spent) + '</td></tr>';
-      });
-      html += '</tbody></table></div>';
-    }
-
-    html += '<div class="report-section">';
+    html += '<div class="card" id="reportTransactions">';
     html += '<div class="report-section-head">';
-    html += '<h3>Transactions</h3>';
+    html += '<h2 class="card-title">Transactions</h2>';
     html += '<div class="seg-control report-sort-seg no-print" role="group" aria-label="Sort transactions">';
     html += segButton('data-report-sort', 'latest', 'Latest', txSort === 'latest');
     html += segButton('data-report-sort', 'largest', 'Largest', txSort === 'largest');
     html += segButton('data-report-sort', 'recurring', 'Recurring', txSort === 'recurring');
     html += '</div></div>';
 
+    var monthKey = y + '-' + m;
+    if (monthKey !== lastReportTxMonth) reportTxShowAll = false;
+    lastReportTxMonth = monthKey;
     if (data.entries.length > 0) {
       if (txSort === 'recurring') {
         html += renderRecurringGroupsHtml(groupRecurringEntries(data.entries));
       } else {
         var sortedEntries = sortReportTransactions(data.entries, txSort);
-        html += '<table class="report-table report-tx-table"><thead><tr><th>Date</th><th>Category / Note</th><th>Amount</th></tr></thead><tbody>';
-        sortedEntries.forEach(function (e) { html += renderReportTxRow(e); });
+        html += '<table class="report-table report-tx-table"><thead><tr><th>Date</th><th>Note</th><th>Amount</th></tr></thead><tbody>';
+        // Rows past the first ones are only hidden on screen, so printing still has the whole month.
+        sortedEntries.forEach(function (e, i) { html += renderReportTxRow(e, !reportTxShowAll && i >= REPORT_TX_FIRST); });
         html += '</tbody></table>';
+        if (!reportTxShowAll && sortedEntries.length > REPORT_TX_FIRST) {
+          html += '<button type="button" class="link-btn report-tx-all no-print" id="reportTxAllBtn">Show all ' + sortedEntries.length + '</button>';
+        }
       }
     } else {
       html += '<div class="empty">No transactions this month.</div>';
@@ -4837,7 +4841,6 @@
     html += '</div>';
     html += reportIncomeHTML(y, m);
 
-    html += '</div>';
     $reportBody.innerHTML = html;
     var scrollEl = document.getElementById('reportChartScroll');
     animateReportChart(series, y, m, scrollEl, windowAnimDir);
