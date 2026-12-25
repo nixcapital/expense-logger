@@ -1528,6 +1528,7 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 .screen { transform-origin: 50% var(--stage-y, 50%); transition: transform var(--slow) var(--ease); }
 .forecast-screen { transform-origin: 50% 50%; }
 .sheet-open .screen { transform: scale(.96); }
+.sheet-open { overflow-anchor: none; } /* the shrink must not nudge the scroll position */
 .modal-overlay.sheet::before { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 /* Sheet modals: fade backdrop only so the sheet panel stays fully opaque */
 .modal-overlay.sheet {
@@ -2475,6 +2476,7 @@ a.settings-row-btn { text-decoration: none; }
   scrollbar-width: none;
 }
 #reportChartSvgWrap {
+  min-height: 196px; /* the chart draws after the page: hold its place */
   will-change: transform, opacity;
 }
 #reportChartSvgWrap.report-chart-window-anim {
