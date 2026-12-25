@@ -7,12 +7,13 @@ import { createServer } from 'http';
 import { readFileSync, existsSync, mkdirSync } from 'fs';
 import { join, extname, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { tmpdir } from 'os';
 import assert from 'assert';
 
 const PORT = 8896;
 const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const VIEWPORT = { width: 428, height: 926 };
-const OUT_DIRS = ['/opt/cursor/artifacts', '/cursor/stores/self/artifacts'];
+const OUT_DIRS = [process.env.EL_ARTIFACT_DIR || join(tmpdir(), 'el-artifacts')];
 
 const MIME = {
   '.html': 'text/html',
