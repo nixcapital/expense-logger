@@ -1,4 +1,4 @@
-/* Expense Logger 2.26.0 — dark-first, iOS-style */
+/* Expense Logger 2.27.0 — dark-first, iOS-style */
 
 :root {
   color-scheme: light dark; /* date pickers and menus follow the theme */
@@ -3377,6 +3377,7 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
 .import-bank-change-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .import-row-chevron { color: var(--text-dim); font-size: 18px; flex-shrink: 0; }
 .import-row-expanded { padding: 0 var(--sp-3) 12px; }
+.budget-fill-btn { width: 100%; margin-bottom: var(--sp-4); }
 .sort-row { padding: var(--sp-4) 0 var(--sp-2); border-bottom: 1px solid var(--sep); }
 .sort-row:last-child { border-bottom: none; }
 .sort-head { display: flex; justify-content: space-between; gap: var(--sp-3); font-size: 17px; font-weight: 600; }

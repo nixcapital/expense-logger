@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.26.0';
+  var APP_VERSION = '2.27.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -1829,7 +1829,17 @@
     return Math.floor((Date.now() - t) / MS_DAY);
   }
 
+  /** The encrypted household copy goes out by itself. It has everything but photos, so it counts while no photo is waiting. */
+  function copiedByItself() {
+    var h = loadHouseholdConfig();
+    var at = Date.parse(h.copiedAt || '');
+    if (h.role !== 'writer' || isNaN(at) || (h.dirty && Date.now() - at > 7 * MS_DAY)) return false;
+    var backedUp = Date.parse(loadMetaObj().lastBackupAt || '') || 0;
+    return !entries.some(function (e) { return e.hasReceipt && e.ts > backedUp; });
+  }
+
   function shouldShowBackupNudge() {
+    if (copiedByItself()) return false;
     var meta = loadMetaObj();
     if (meta.backupNudgeHiddenUntil && Date.now() < meta.backupNudgeHiddenUntil) return false;
     var days = daysSinceBackup();
@@ -5244,10 +5254,41 @@
       + iconBadge(cat, 'sm') + '<span>' + escHtml(cat.name) + '</span></label>' + budgetFieldHTML(cat, attr) + '</div>';
   }
 
+  /** What each category usually costs a month: the average of the last three full months, rounded up. */
+  function usualSpending() {
+    var sums = {};
+    var months = 0;
+    for (var back = 1; back <= 3; back++) {
+      var d = new Date();
+      d.setDate(1);
+      d.setMonth(d.getMonth() - back);
+      var data = getSummaryData(d.getFullYear(), d.getMonth());
+      if (!data.total) continue;
+      months++;
+      Object.keys(data.byCat).forEach(function (id) { sums[id] = (sums[id] || 0) + data.byCat[id]; });
+    }
+    var out = {};
+    Object.keys(sums).forEach(function (id) {
+      var avg = sums[id] / months;
+      var step = avg < 100 ? 5 : 10;
+      if (avg > 0) out[id] = Math.ceil(avg / step) * step;
+    });
+    return out;
+  }
+
   $('editBudgetsBtn').addEventListener('click', function () {
     var html = '';
     budgetCategories().forEach(function (c) { html += budgetInputHTML(c, 'data-modal-budget'); });
+    var usual = usualSpending();
+    var canFill = budgetCategories().some(function (c) { return usual[c.id] && !budgets[c.id]; });
+    if (canFill) html = '<button type="button" class="btn-secondary budget-fill-btn" id="budgetFillBtn">Fill from my last 3 months</button>' + html;
     $budgetEditList.innerHTML = html;
+    if (canFill) $('budgetFillBtn').addEventListener('click', function () {
+      Array.prototype.forEach.call($budgetEditList.querySelectorAll('[data-modal-budget]'), function (input) {
+        if (!input.value && usual[input.dataset.modalBudget]) input.value = usual[input.dataset.modalBudget];
+      });
+      $('budgetFillBtn').hidden = true;
+    });
     $budgetModal.classList.add('show');
   });
   $('budgetCancelBtn').addEventListener('click', function () { $budgetModal.classList.remove('show'); });
@@ -8132,7 +8173,7 @@
       var hasNew = rows.some(function (r) { return r.status === 'import' || r.status === 'transfer' || importRowIsBankChange(r); });
       if (hasNew) {
         imports.push({ batchId: batchId, rows: rows, fileName: 'Bank sync \u00B7 ' + g.acct.name, layout: g.layout,
-          accountId: id, balanceOffer: auto ? null : bankBalanceOffer(pull, accountMap, id), useBalanceOffer: false, plaidSync: true });
+          accountId: id, balanceOffer: auto && bankIsTrusted(id) ? null : bankBalanceOffer(pull, accountMap, id), useBalanceOffer: false, plaidSync: true });
       }
     });
     return { imports: imports, dropped: dropped };
@@ -8159,13 +8200,18 @@
     return { amount: Math.round((balanceByAccount[plaidId] + pending) * 100) / 100, ts: startOfDay(Date.now()), source: 'plaid' };
   }
 
+  /** The user has accepted this account's bank rows before. Until then the bank changes nothing without a review. */
+  function bankIsTrusted(accountId) {
+    return entries.some(function (e) { return isPlaidEntry(e) && e.accountId === accountId; });
+  }
+
   /** The accounts' balances follow the bank. False when they could not be saved. */
   function applyBankBalances(pull, accountMap) {
     if (storageGuard.accounts) return false;
     var before = accounts;
     var changed = false;
     accounts = accounts.map(function (a) {
-      var offer = bankBalanceOffer(pull, accountMap, a.id);
+      var offer = bankIsTrusted(a.id) ? bankBalanceOffer(pull, accountMap, a.id) : null;
       var asOf = offer && dayKey(offer.ts);
       if (!offer || (a.currentBalance === offer.amount && a.balanceAsOf === asOf)) return a;
       changed = true;
@@ -8235,7 +8281,7 @@
     };
     var done = { added: 0, updated: 0, left: [] };
     imports.forEach(function (imp) {
-      if (!entries.some(function (e) { return isPlaidEntry(e) && e.accountId === imp.accountId; })) { done.left.push(imp); return; }
+      if (!bankIsTrusted(imp.accountId)) { done.left.push(imp); return; }
       // The bank gave a saved purchase a new id: the entry stays and takes the id.
       imp.rows.filter(function (r) { return r.status === 'removed'; }).forEach(function (gone) {
         var had = entries.filter(function (e) { return e.id === gone.existingEntryId; })[0];
@@ -8494,9 +8540,11 @@
   /** Marks the uploaded copy as current, unless the ledger changed after `uploadedRev`. */
   function clearHouseholdDirty(uploadedRev) {
     var h = loadHouseholdConfig();
-    if (h.role !== 'writer' || (h.rev || 0) !== uploadedRev) return;
-    h.dirty = false;
+    if (h.role !== 'writer') return;
+    h.copiedAt = new Date().toISOString();
+    if ((h.rev || 0) === uploadedRev) h.dirty = false;
     saveHouseholdConfig(h);
+    renderBackupReminder();
   }
 
   function setHouseholdBriefDirty(on) {
@@ -10909,7 +10957,18 @@
     else if ($addDate) $addDate.focus();
   });
   if ($addDate) $addDate.addEventListener('change', function () { addEntryDate = $addDate.value; updateAddDatePreview(); });
-  if ($note) $note.addEventListener('input', updateAddNotePreview);
+  // A note used before picks its category, until the user picks one.
+  var pickedByNote = null;
+  if ($note) $note.addEventListener('input', function () {
+    updateAddNotePreview();
+    if (selectedCat && selectedCat !== pickedByNote) return;
+    var cat = categoryLearner()($note.value);
+    if (!cat || cat === selectedCat) return;
+    selectedCat = pickedByNote = cat;
+    Array.prototype.forEach.call($cats.children, function (el) { el.classList.toggle('selected', el.dataset.id === cat); });
+    updateSaveState();
+  });
+  $cats.addEventListener('click', function () { pickedByNote = null; });
   if ($openWrappedBtn) $openWrappedBtn.addEventListener('click', function () {
     var val = $reportMonth.value;
     var y, m;
