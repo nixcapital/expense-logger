@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.7.0';
+  var APP_VERSION = '2.7.1';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var DEFAULT_ACCOUNT_CHECKING = 'acct-checking';
@@ -764,7 +764,7 @@
     return [];
   }
   function saveRecurring() {
-    try { setLedgerItem(RECURRING_KEY, recurringItems); } catch (e) {}
+    try { setLedgerItem(RECURRING_KEY, recurringItems); return true; } catch (e) { return false; }
   }
   function loadImportRules() {
     try {
@@ -943,6 +943,21 @@
       setLedgerItem(ACCOUNTS_KEY, accounts);
       return true;
     } catch (e) { return false; }
+  }
+
+  function saveFailedMessage(key) {
+    return storageGuardBlocksSave(key)
+      ? 'Not saved. Existing data on this device could not be read.'
+      : 'Not saved. Storage is full or blocked.';
+  }
+
+  // Swap in an edited copy of an account; put the old one back if the save fails.
+  function commitAccount(acct, staged) {
+    var prev = accounts;
+    accounts = accounts.map(function (a) { return a === acct ? staged : a; });
+    if (saveAccounts()) return true;
+    accounts = prev;
+    return false;
   }
 
   function loadTransferPatterns() {
@@ -5457,13 +5472,20 @@
     var day = parseInt($('recEditDay').value, 10);
     if (isNaN(v) || v <= 0) { toast('Enter a valid amount'); return; }
     if (isNaN(day) || day < 1 || day > 31) { toast('Day must be 1 to 31'); return; }
-    rec.amount = Math.round(v * 100) / 100;
-    rec.dayOfMonth = day;
-    rec.note = $('recEditNote').value.trim();
+    var staged = Object.assign({}, rec);
+    staged.amount = Math.round(v * 100) / 100;
+    staged.dayOfMonth = day;
+    staged.note = $('recEditNote').value.trim();
     var acct = $('recEditAccount').value;
-    if (acct) rec.accountId = acct; else delete rec.accountId;
-    if ($('recEditPaused').checked) rec.paused = true; else delete rec.paused;
-    saveRecurring();
+    if (acct) staged.accountId = acct; else delete staged.accountId;
+    if ($('recEditPaused').checked) staged.paused = true; else delete staged.paused;
+    var prevRecurring = recurringItems;
+    recurringItems = recurringItems.map(function (r) { return r === rec ? staged : r; });
+    if (!saveRecurring()) {
+      recurringItems = prevRecurring;
+      toast(saveFailedMessage(RECURRING_KEY));
+      return;
+    }
     $recEditModal.classList.remove('show');
     processRecurring();
     renderAll(); renderRecurringList();
@@ -5498,23 +5520,35 @@
     };
     if (selectedAddAccountId) entry.accountId = selectedAddAccountId;
 
+    var rec = null;
     if ($recurring.checked) {
-      var rec = {
+      rec = {
         id: uid(),
         amount: entry.amount,
         categoryId: entry.categoryId,
         note: entry.note,
         dayOfMonth: new Date(ts).getDate()
       };
-      recurringItems.push(rec);
-      saveRecurring();
       entry.recurringId = rec.id;
-      renderRecurringList();
     }
 
+    // Save the entry and its recurring item together, or neither.
+    var commit = function () {
+      var prevEntries = entries;
+      var prevRecurring = recurringItems;
+      entries = entries.concat(entry);
+      if (rec) recurringItems = recurringItems.concat(rec);
+      if ((!rec || saveRecurring()) && saveEntries()) return true;
+      entries = prevEntries;
+      recurringItems = prevRecurring;
+      if (rec) saveRecurring();
+      toast(saveFailedMessage(STORAGE_KEY));
+      return false;
+    };
     var finish = function () {
-      entries.push(entry);
-      if (!saveEntries()) return;
+      if (!commit()) return false;
+      if (rec) renderRecurringList();
+      clearReceiptPreview();
       lastSavedEntryId = entry.id;
       $amount.value = '';
       $note.value = '';
@@ -5529,6 +5563,7 @@
       $amount.blur(); $note.blur();
       addEntryDate = localDateStamp();
       if ($addDate) $addDate.value = addEntryDate;
+      return true;
     };
 
     if (pendingReceiptBlob && pendingReceiptBlob.blob) {
@@ -5537,12 +5572,10 @@
         entry.hasReceipt = true;
         return idbPut({ id: 'receipt:' + entry.id, dataURL: dataURL, ts: Date.now() });
       }).then(function () {
-        clearReceiptPreview();
-        finish();
-      }).catch(function () {
+        if (!finish()) return idbDelete('receipt:' + entry.id).catch(function () {});
+      }, function () {
         entry.hasReceipt = false;
-        finish();
-        toast('Receipt could not be saved');
+        if (finish()) toast('Receipt could not be saved');
       });
     } else {
       finish();
@@ -5763,6 +5796,8 @@
     var prevCat = editEntrySnapshot ? editEntrySnapshot.categoryId : entry.categoryId;
     var mKey = merchantMatchKey(entry.note || entry.bankText);
 
+    var original = entry;
+    entry = Object.assign({}, original);
     entry.amount = Math.round(v * 100) / 100;
     applyEditTypeToEntry(entry, editEntryTypeMode);
     if (editEntryTypeMode === 'expense' || editEntryTypeMode === 'other') entry.categoryId = catId;
@@ -5774,6 +5809,14 @@
       else delete entry.accountId;
     }
 
+    var prevEntries = entries;
+    entries = entries.map(function (e) { return e === original ? entry : e; });
+    if (!saveEntries()) {
+      entries = prevEntries;
+      toast(saveFailedMessage(STORAGE_KEY));
+      return;
+    }
+
     if ($editRememberImports && $editRememberImports.checked && mKey) {
       upsertImportRule(mKey, {
         categoryId: entry.categoryId,
@@ -5782,7 +5825,6 @@
       });
     }
 
-    saveEntries();
     autoPairTransfers();
     renderAll();
     buildYearSelect(true);
@@ -9243,11 +9285,12 @@
       return;
     }
     var asOf = normalizeBalanceAsOfDate(($('chaseBalanceAsOfInput') && $('chaseBalanceAsOfInput').value) || '');
+    var staged = Object.assign({}, chase);
     if (hasCardBalanceAnchor(chase)) {
-      chase.balanceHistory = { amount: chase.currentBalance, asOf: chase.balanceAsOf };
+      staged.balanceHistory = { amount: chase.currentBalance, asOf: chase.balanceAsOf };
     }
-    chase.currentBalance = val;
-    chase.balanceAsOf = asOf;
+    staged.currentBalance = val;
+    staged.balanceAsOf = asOf;
     var stRaw = ($('chaseStatementAmountInput') && $('chaseStatementAmountInput').value || '').trim();
     var stDue = ($('chaseStatementDueInput') && $('chaseStatementDueInput').value) || '';
     var stVal = stRaw ? parseMoneyInput(stRaw) : NaN;
@@ -9256,13 +9299,16 @@
       return;
     }
     if (stRaw) {
-      chase.statementBalance = stVal;
-      chase.statementDue = stDue;
+      staged.statementBalance = stVal;
+      staged.statementDue = stDue;
     } else {
-      delete chase.statementBalance;
-      delete chase.statementDue;
+      delete staged.statementBalance;
+      delete staged.statementDue;
     }
-    saveAccounts();
+    if (!commitAccount(chase, staged)) {
+      setChaseBalanceAmountError(saveFailedMessage(ACCOUNTS_KEY));
+      return;
+    }
     closeChaseBalanceSheet();
     renderSettingsAccounts();
     renderHomeForecastCard();
@@ -10379,12 +10425,16 @@
       return;
     }
     var asOf = normalizeBalanceAsOfDate(($('balanceAsOfInput') && $('balanceAsOfInput').value) || '');
+    var staged = Object.assign({}, acct);
     if (typeof acct.currentBalance === 'number' && acct.balanceAsOf) {
-      acct.balanceHistory = { amount: acct.currentBalance, asOf: acct.balanceAsOf };
+      staged.balanceHistory = { amount: acct.currentBalance, asOf: acct.balanceAsOf };
     }
-    acct.currentBalance = val;
-    acct.balanceAsOf = asOf;
-    saveAccounts();
+    staged.currentBalance = val;
+    staged.balanceAsOf = asOf;
+    if (!commitAccount(acct, staged)) {
+      setBalanceAmountError(saveFailedMessage(ACCOUNTS_KEY));
+      return;
+    }
     closeBalanceSheet();
     renderHomeForecastCard();
     if (forecastScreenOpen) renderForecastScreen();
