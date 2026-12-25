@@ -86,7 +86,7 @@ async function mockWorker(context) {
 function entryDoc(entryId) {
   return {
     backupFormat: 2,
-    appVersion: '2.10.1',
+    appVersion: '2.10.2',
     createdAt: new Date().toISOString(),
     storage: {
       'expenseLogger.entries.v1': JSON.stringify([
@@ -102,7 +102,7 @@ function entryDoc(entryId) {
 async function run() {
   await new Promise((r) => server.listen(PORT, r));
   const browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: { width: 428, height: 926 } });
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 428, height: 926 } });
   await mockWorker(context);
   const page = await context.newPage();
   const errors = [];
@@ -126,7 +126,7 @@ async function run() {
   const encOld = await page.evaluate(async (pass) => {
     const doc = {
       backupFormat: 2,
-      appVersion: '2.10.1',
+      appVersion: '2.10.2',
       createdAt: new Date().toISOString(),
       storage: {
         'expenseLogger.entries.v1': JSON.stringify([
@@ -149,9 +149,9 @@ async function run() {
     localStorage.setItem(pass, 'fake-passphrase-12');
     localStorage.removeItem(syncKey);
     localStorage.setItem(lastKey, '1');
-    window.ExpenseLoggerBackup.commitBackupRestore({
+    return window.ExpenseLoggerBackup.commitBackupRestore({
       backupFormat: 2,
-      appVersion: '2.10.1',
+      appVersion: '2.10.2',
       createdAt: new Date().toISOString(),
       storage: {
         'expenseLogger.entries.v1': JSON.stringify([
@@ -172,7 +172,7 @@ async function run() {
   const encNew = await page.evaluate(async (pass) => {
     const doc = {
       backupFormat: 2,
-      appVersion: '2.10.1',
+      appVersion: '2.10.2',
       createdAt: new Date().toISOString(),
       storage: {
         'expenseLogger.entries.v1': JSON.stringify([

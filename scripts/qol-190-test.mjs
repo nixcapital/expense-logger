@@ -85,7 +85,7 @@ async function run() {
   await page.reload({ waitUntil: 'networkidle' });
 
   const version = await page.evaluate(() => window.ExpenseLoggerTest.APP_VERSION);
-  assert.strictEqual(version, '2.10.1');
+  assert.strictEqual(version, '2.10.2');
 
   console.log('qol-190-test: apply-to-similar import rows');
   const messy = readFileSync(join(FIX, 'fake-chase-oct-messy.csv'), 'utf8');
@@ -234,8 +234,14 @@ async function run() {
   assert.ok(third, 'a third Other row');
   const thirdSel = `.import-row[data-idx="${third.i}"]`;
   await page.click(thirdSel + ' .import-row-hit');
+  // On a card, money in is a refund: no Income, and the category stays.
   await page.click(thirdSel + ' .seg-btn[data-mode="income"]');
   await page.click(thirdSel + ' [data-more]');
+  assert.deepStrictEqual(await chipIds(thirdSel), allButIncome, 'a card refund does not list Income');
+  assert.strictEqual((await reviewRows())[third.i].categoryId, 'other');
+  await page.click(thirdSel + ' .seg-btn[data-mode="expense"]');
+  await page.evaluate((i) => { window.ExpenseLoggerTest.pendingImportRows()[i].layout = 'bank'; }, third.i);
+  await page.click(thirdSel + ' .seg-btn[data-mode="income"]');
   assert.deepStrictEqual(await chipIds(thirdSel), cats8.map((c) => c.id), 'deposit row lists Income');
   assert.strictEqual(await page.locator(thirdSel + ' .import-cat-chip.is-selected').getAttribute('data-cat'), 'income');
   await page.click(thirdSel + ' .seg-btn[data-mode="expense"]');

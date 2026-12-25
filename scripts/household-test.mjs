@@ -89,7 +89,7 @@ function restoreDoc(format, id) {
 async function run() {
   await new Promise((r) => server.listen(PORT, r));
   const browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: { width: 428, height: 926 } });
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 428, height: 926 } });
   await mockWorker(context);
   const page = await context.newPage();
   const errors = [];
