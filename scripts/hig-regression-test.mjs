@@ -102,6 +102,19 @@ async function run() {
   await page.reload({ waitUntil: 'networkidle' });
   await injectSafeInsets(page);
 
+  // Zoom is allowed, and iOS only leaves the page alone on focus when a field's text is 16px or more.
+  assert.ok(!/user-scalable|maximum-scale/.test(await page.getAttribute('meta[name="viewport"]', 'content')));
+  const smallFields = await page.evaluate(() => {
+    document.getElementById('editBudgetsBtn').click();
+    const skip = ['checkbox', 'radio', 'file', 'hidden', 'range'];
+    const small = Array.from(document.querySelectorAll('input, select, textarea'))
+      .filter((el) => !skip.includes(el.type) && parseFloat(getComputedStyle(el).fontSize) < 16)
+      .map((el) => el.id || el.className);
+    document.getElementById('budgetCancelBtn').click();
+    return small;
+  });
+  assert.deepStrictEqual(smallFields, [], 'fields under 16px make iOS zoom in on tap');
+
   const usesSafeAreaEnv = await page.evaluate(() => {
     return Array.from(document.styleSheets).some((sheet) => {
       try {
