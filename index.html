@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.19.0">
-<link rel="stylesheet" href="icon-animations.css?v=2.19.0">
+<link rel="stylesheet" href="styles.css?v=2.20.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.20.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -555,7 +555,7 @@
         </div>
       </div>
       <div class="agent-brief-actions">
-        <button type="button" class="settings-row-btn" id="agentBriefCopyBtn">Copy</button>
+        <button type="button" class="settings-row-btn" id="agentBriefCopyBtn"><span class="m-swap" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="7" y="7" width="9.5" height="9.5" rx="2.5"/><path d="M13 4.5A1.5 1.5 0 0 0 11.500 3.500H6A2.500 2.500 0 0 0 3.500 6v5.500A1.500 1.500 0 0 0 4.500 13"/></svg><svg viewBox="0 0 20 20"><path d="M4.500 10.500l3.800 3.800 7.200-8.300"/></svg></span>Copy</button>
         <button type="button" class="settings-row-btn" id="agentBriefSaveBtn">Save file</button>
       </div>
       <details class="agent-brief-details">
@@ -662,7 +662,7 @@
   <button id="undoBtn" type="button">Undo</button>
 </div>
 
-<div class="toast" id="toast" role="status"></div>
+<div class="toast-stack"><div class="toast" id="toast" role="status"></div></div>
 
 <!-- Modal: budgets -->
 <div class="modal-overlay sheet" id="budgetModal">
@@ -1168,12 +1168,13 @@
   </div>
 </div>
 
-<script src="icon-system.js?v=2.19.0"></script>
-<script src="forecast.js?v=2.19.0"></script>
-<script src="wrapped.js?v=2.19.0"></script>
-<script src="brief.js?v=2.19.0"></script>
-<script src="household-crypto.js?v=2.19.0"></script>
-<script src="app.js?v=2.19.0"></script>
+<script src="icon-system.js?v=2.20.0"></script>
+<script src="forecast.js?v=2.20.0"></script>
+<script src="wrapped.js?v=2.20.0"></script>
+<script src="brief.js?v=2.20.0"></script>
+<script src="household-crypto.js?v=2.20.0"></script>
+<script src="motion.js?v=2.20.0"></script>
+<script src="app.js?v=2.20.0"></script>
 <script>
 (function () {
   'use strict';

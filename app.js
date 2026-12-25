@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.19.0';
+  var APP_VERSION = '2.20.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -616,12 +616,52 @@
     });
   }
 
-  function toast(msg) {
-    $toast.textContent = msg;
+  /**
+   * One line of feedback. `done` draws a check: something was saved or finished.
+   * A new message goes in front of the ones still showing (two at most) instead of replacing them.
+   */
+  function toast(msg, done) {
+    var stack = $toast.parentNode;
+    if ($toast.classList.contains('show') && $toast.textContent !== msg) {
+      var older = $toast.cloneNode(true);
+      older.removeAttribute('id');
+      older.removeAttribute('role');
+      older.classList.add('is-behind');
+      stack.insertBefore(older, $toast);
+      setTimeout(function () { older.remove(); placeOlderToasts(stack); }, 2000);
+    }
+    $toast.innerHTML = done ? '<svg class="m-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" pathLength="1"/></svg>' : '';
+    $toast.appendChild(document.createTextNode(msg));
+    placeOlderToasts(stack);
     $toast.classList.add('show');
     clearTimeout(toast._t);
-    toast._t = setTimeout(function () { $toast.classList.remove('show'); }, 2000);
+    toast._t = setTimeout(function hide() {
+      if (stack.matches('.has-older:hover')) { toast._t = setTimeout(hide, 1000); return; } // being read
+      $toast.classList.remove('show');
+    }, 2000);
   }
+  function placeOlderToasts(stack) {
+    var older = stack.querySelectorAll('.is-behind');
+    for (var i = 0; i < older.length; i++) {
+      var depth = older.length - i;
+      if (depth > 2) older[i].remove();
+      else older[i].style.setProperty('--depth', depth);
+    }
+    stack.classList.toggle('has-older', older.length > 0);
+  }
+
+  /** Points at the field that stopped a save: it shakes and stays marked until it is changed. */
+  function invalid(msg, el) {
+    toast(msg);
+    if (!el) return;
+    var field = el.closest('.amount-wrap, .add-amount-display, .edit-amount-wrap, .balance-input-wrap') || el;
+    Motion.shake(field);
+    el.setAttribute('aria-invalid', 'true');
+    var clear = function () { el.removeAttribute('aria-invalid'); el.removeEventListener('input', clear); el.removeEventListener('click', clear); };
+    el.addEventListener('input', clear);
+    el.addEventListener('click', clear);
+  }
+
   function hexToRgb(hex) {
     var h = hex.replace('#', '');
     if (h.length === 3) h = h.split('').map(function (c) { return c + c; }).join('');
@@ -1206,6 +1246,7 @@
     if (!el) return;
     el.textContent = msg || '';
     el.hidden = !msg;
+    if (msg) Motion.shake($('balanceAmountInput').closest('.balance-input-wrap'));
   }
 
   var balanceSheetViewportBound = false;
@@ -1960,7 +2001,7 @@
       renderBackupReminder();
       if ($backupRestoreModal) $backupRestoreModal.classList.remove('show');
       pendingBackupRestore = null;
-      toast('Data restored from backup');
+      toast('Data restored from backup', true);
       showRestoreUndoToast();
       return true;
     }).catch(function () {
@@ -2155,15 +2196,18 @@
     row.querySelector('.recent-open').addEventListener('click', function () { openEntryEditor(e.id); });
 
     if (e.hasReceipt) {
+      var thumb = document.createElement('img');
+      thumb.className = 'receipt-thumb is-loading';
+      thumb.alt = '';
+      row.insertBefore(thumb, row.querySelector('.recent-side'));
       idbGet('receipt:' + e.id).then(function (rec) {
         if (rec && rec.dataURL) {
-          var thumb = document.createElement('img');
-          thumb.className = 'receipt-thumb';
           thumb.alt = 'Receipt';
           thumb.src = rec.dataURL;
-          row.insertBefore(thumb, row.querySelector('.recent-side'));
+          thumb.classList.remove('is-loading');
           return;
         }
+        thumb.remove();
         // Flag kept on purpose: a restored entry should still say a receipt existed.
         var missing = document.createElement('span');
         missing.className = 'receipt-missing';
@@ -2643,7 +2687,7 @@
     var bounds = getActivityRangeBounds(uiState.activityRange);
     var summary = computeActivitySummary(displayItems, bounds);
     $activitySummaryRange.textContent = summary.rangeLabel;
-    $activitySummaryTotal.textContent = fmtMoneyDisplay(summary.total);
+    Motion.roll($activitySummaryTotal, fmtMoneyDisplay(summary.total));
     if (summary.transferCount > 0) {
       $activitySummaryCount.textContent = summary.expenseCount + ' expense' + (summary.expenseCount === 1 ? '' : 's')
         + ' \u00B7 ' + summary.transferCount + ' transfer' + (summary.transferCount === 1 ? '' : 's');
@@ -2850,7 +2894,7 @@
       pendingBulkRecategorize = null;
       saveEntries();
       renderAll();
-      toast('Updated matching entries');
+      toast('Updated matching entries', true);
     });
   }
 
@@ -2932,7 +2976,7 @@
           saveEntries();
           closeTransferDetail();
           renderAll();
-          toast('Transfer unlinked');
+          toast('Transfer unlinked', true);
         }
       });
     }
@@ -3041,7 +3085,7 @@
         renderReport();
         renderDataMetaLines();
         renderBackupReminder();
-        toast('Previous data restored');
+        toast('Previous data restored', true);
       }).catch(function () {
         toast('Undo brought back your data, but not every receipt photo');
       });
@@ -3053,7 +3097,7 @@
       entries.push(pendingDelete);
       saveEntries();
       renderAll();
-      toast('Restored');
+      toast('Restored', true);
     }
     hideUndo();
   });
@@ -3337,7 +3381,7 @@
     function afterDraw() {
       if (scrollEl) scrollEl.scrollLeft = 0;
     }
-    runChartAnim(420, function (t) {
+    runChartAnim(250, function (t) {
       if (gen !== reportChartAnimGen) return;
       wrap.innerHTML = buildReportChartSvg(months, selY, selM, t, layout);
     }, afterDraw);
@@ -3551,10 +3595,8 @@
   function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
 
   var summaryAnimId = null;
-  var totalAnimId = null;
   var summaryAnimGen = 0;
   var selectedLegendCatId = null;
-  var displayedTotal = 0;
   var lastDonutData = null;
   var homeDonutIntroDone = false;
 
@@ -3586,29 +3628,6 @@
       }
     }
     summaryAnimId = requestAnimationFrame(frame);
-  }
-
-  function animateTotalDisplay(target) {
-    if (totalAnimId) cancelAnimationFrame(totalAnimId);
-    var from = displayedTotal;
-    if (prefersReducedMotion()) {
-      if ($totalVal) $totalVal.textContent = fmtMoneyDisplay(target);
-      displayedTotal = target;
-      return;
-    }
-    var start = null;
-    function frame(ts) {
-      if (!start) start = ts;
-      var p = Math.min(1, (ts - start) / 650);
-      var e = easeOutCubic(p);
-      if ($totalVal) $totalVal.textContent = fmtMoneyDisplay(from + (target - from) * e);
-      if (p < 1) totalAnimId = requestAnimationFrame(frame);
-      else {
-        totalAnimId = null;
-        displayedTotal = target;
-      }
-    }
-    totalAnimId = requestAnimationFrame(frame);
   }
 
   var DONUT_VIEW = 220;
@@ -4060,7 +4079,7 @@
     updateMonthPillLabels();
     renderHeroBudget(y, m, data.total);
     updateHomeRecapTeaser();
-    animateTotalDisplay(data.total);
+    Motion.roll($totalVal, fmtMoneyDisplay(data.total));
     prepareDonutChart(data.byCat, data.total);
     renderLegendInteractive(data.byCat, data.total);
     var dailyTotals = prepareDailyChart(y, m);
@@ -4070,7 +4089,7 @@
       playHomeDonutIntro();
     }
     if ($dailyChart) {
-      runChartAnim(750, function (p) {
+      runChartAnim(250, function (p) {
         drawDailyFrame(dailyTotals, y, m, p);
       }, function () {
         drawDailyFrame(dailyTotals, y, m, 1);
@@ -4511,7 +4530,7 @@
         return;
       }
       var start = 0;
-      var dur = 450;
+      var dur = 250;
       var t0 = performance.now();
       function tick(now) {
         var p = Math.min(1, (now - t0) / dur);
@@ -4524,7 +4543,7 @@
     });
 
     var barDelay = reduced ? 0 : 40;
-    var barDur = reduced ? 0 : 400;
+    var barDur = reduced ? 0 : 250;
     slideEl.querySelectorAll('[data-bar-idx], .wrapped-budget-fill, .wrapped-stack-bar .wrapped-stack-seg').forEach(function (el, i) {
       if (el.classList.contains('wrapped-stack-seg')) {
         el.style.transform = reduced ? 'scaleX(1)' : 'scaleX(0)';
@@ -4689,7 +4708,7 @@
         a.download = 'expense-wrapped.png';
         a.click();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 500);
-        toast('Image saved');
+        toast('Image saved', true);
       }
     });
   }
@@ -4774,7 +4793,8 @@
       if (!window.IntersectionObserver) return;
       new IntersectionObserver(function (entries) {
         entries.forEach(function (en) {
-          wrap.classList.toggle('compact', !en.isIntersecting);
+          // A hidden screen is not scrolled: its title must be full size when it opens.
+          wrap.classList.toggle('compact', !en.isIntersecting && wrap.offsetHeight > 0);
           updateActivityStickyTop();
         });
       }, { root: null, threshold: 0, rootMargin: '-1px 0px 0px 0px' }).observe(sentinel);
@@ -4915,7 +4935,15 @@
     html += '</div>';
     html += reportIncomeHTML(y, m);
 
+    var shownTotal = $reportBody.querySelector('.report-total');
+    shownTotal = shownTotal && shownTotal.textContent;
     $reportBody.innerHTML = html;
+    if (shownTotal) {
+      var totalEl = $reportBody.querySelector('.report-total');
+      var newTotal = totalEl.textContent;
+      totalEl.textContent = shownTotal;
+      Motion.roll(totalEl, newTotal);
+    }
     var scrollEl = document.getElementById('reportChartScroll');
     animateReportChart(series, y, m, scrollEl, windowAnimDir);
     refreshIconObservers($reportBody);
@@ -5130,7 +5158,7 @@
     renderAll(); rebuildFilterDropdowns();
     renderCategoryList(); renderRecurringList();
     closeCategoryModal();
-    toast('Category deleted');
+    toast('Category deleted', true);
   }
 
   function openCategoryModal(id) {
@@ -5201,7 +5229,7 @@
   holdToConfirm($('catDeleteBtn'), 1500, function () { if (editingCategoryId) deleteCategory(editingCategoryId); });
   $('catSaveBtn').addEventListener('click', function () {
     var name = $catNameInput.value.trim();
-    if (!name) { toast('Enter a category name'); return; }
+    if (!name) { invalid('Enter a category name', $catNameInput); return; }
     if (editingCategoryId) {
       var cat = null;
       for (var i = 0; i < categories.length; i++) if (categories[i].id === editingCategoryId) { cat = categories[i]; break; }
@@ -5290,7 +5318,7 @@
     }
     $recEditModal.classList.remove('show');
     renderAll(); renderRecurringList();
-    toast('Recurring expense deleted');
+    toast('Recurring expense deleted', true);
   }
 
   // ---------- Edit recurring ----------
@@ -5320,8 +5348,8 @@
     if (!rec) { $recEditModal.classList.remove('show'); return; }
     var v = parseFloat($('recEditAmount').value);
     var day = parseInt($('recEditDay').value, 10);
-    if (isNaN(v) || v <= 0) { toast('Enter a valid amount'); return; }
-    if (isNaN(day) || day < 1 || day > 31) { toast('Day must be 1 to 31'); return; }
+    if (isNaN(v) || v <= 0) { invalid('Enter a valid amount', $('recEditAmount')); return; }
+    if (isNaN(day) || day < 1 || day > 31) { invalid('Day must be 1 to 31', $('recEditDay')); return; }
     var staged = Object.assign({}, rec);
     staged.amount = Math.round(v * 100) / 100;
     staged.dayOfMonth = day;
@@ -5339,7 +5367,7 @@
     $recEditModal.classList.remove('show');
     processRecurring();
     renderAll(); renderRecurringList();
-    toast('Recurring expense updated');
+    toast('Recurring expense updated', true);
   }
   $('recEditCancelBtn').addEventListener('click', function () { $recEditModal.classList.remove('show'); });
   $('recEditSaveBtn').addEventListener('click', saveRecurringEdit);
@@ -5348,8 +5376,8 @@
   // ---------- Add entry ----------
   function addEntry() {
     var v = parseFloat($amount.value);
-    if (isNaN(v) || v <= 0) { toast('Enter a valid amount'); return; }
-    if (!selectedCat) { toast('Pick a category'); return; }
+    if (isNaN(v) || v <= 0) { invalid('Enter a valid amount', $amount); return; }
+    if (!selectedCat) { invalid('Pick a category', $cats); return; }
 
     var ts = Date.now();
     if ($addDate && $addDate.value) {
@@ -5411,7 +5439,8 @@
       renderAll();
       closeAddSheet();
       switchTab(tabBeforeAdd || 'summary');
-      toast('Saved ' + fmtMoneyDisplay(entry.amount));
+      toast('Saved ' + fmtMoneyDisplay(entry.amount), true);
+      Motion.pulse(currentTab === 'summary' ? $totalVal.parentNode : currentTab === 'history' ? $activitySummaryTotal : document.querySelector('.report-total'));
       $amount.blur(); $note.blur();
       addEntryDate = localDateStamp();
       if ($addDate) $addDate.value = addEntryDate;
@@ -5643,16 +5672,19 @@
     if ($editRememberImports) $editRememberImports.checked = false;
 
     // Receipt preview
-    $('editReceiptField').hidden = true;
+    $('editReceiptField').hidden = !entry.hasReceipt; // holds the photo's place while it loads
+    $receiptModalImg.hidden = !entry.hasReceipt;
+    $receiptModalImg.removeAttribute('src');
+    $receiptModalImg.classList.add('is-loading');
     idbGet('receipt:' + entryId).then(function (rec) {
       if (rec && rec.dataURL) {
         $receiptModalImg.src = rec.dataURL;
+        $receiptModalImg.classList.remove('is-loading');
         $receiptModalImg.hidden = false;
         $receiptModalDelete.hidden = false;
         $('editReceiptField').hidden = false;
       } else {
-        $receiptModalImg.removeAttribute('src');
-        $receiptModalImg.hidden = true;
+        $('editReceiptField').hidden = true;
         $receiptModalDelete.hidden = true;
       }
     }).catch(function () {
@@ -5692,13 +5724,13 @@
     if (!entry) { $receiptModal.classList.remove('show'); return; }
 
     var v = parseFloat($editAmount.value);
-    if (isNaN(v) || v <= 0) { toast('Enter a valid amount'); return; }
+    if (isNaN(v) || v <= 0) { invalid('Enter a valid amount', $editAmount); return; }
     var catId = editSelectedCatId || ($editCategory && $editCategory.value);
-    if (!catId && editEntryTypeMode === 'expense') { toast('Pick a category'); return; }
+    if (!catId && editEntryTypeMode === 'expense') { invalid('Pick a category', $('editCategoryGrid')); return; }
 
     var splits = editEntryTypeMode === 'expense' ? readEditSplits() : [];
-    if (splits.some(function (p) { return !p.categoryId || p.amount <= 0; })) { toast('Each split needs a category and an amount'); return; }
-    if (splits.length && editSplitRest() <= 0) { toast('The split has to be less than the full amount'); return; }
+    if (splits.some(function (p) { return !p.categoryId || p.amount <= 0; })) { invalid('Each split needs a category and an amount', $('editSplitRows')); return; }
+    if (splits.length && editSplitRest() <= 0) { invalid('The split has to be less than the full amount', $('editSplitRows')); return; }
 
     var prevCat = editEntrySnapshot ? editEntrySnapshot.categoryId : entry.categoryId;
     var mKey = merchantMatchKey(entry.note || entry.bankText);
@@ -5743,7 +5775,7 @@
     var savedId = editingEntryId;
     editingEntryId = null;
     editEntrySnapshot = null;
-    toast('Changes saved');
+    toast('Changes saved', true);
 
     if (editEntryTypeMode === 'expense' && catId && catId !== prevCat && mKey) {
       var others = countEntriesWithMerchantKey(mKey, savedId);
@@ -5828,7 +5860,7 @@
       $receiptModalImg.hidden = true;
       $receiptModalDelete.hidden = true;
       $('editReceiptField').hidden = true;
-      toast('Receipt deleted');
+      toast('Receipt deleted', true);
     });
   });
   if ($editSaveBtn) $editSaveBtn.addEventListener('click', saveEntryEdit);
@@ -7137,7 +7169,7 @@
     if (skippedPending) parts.push(skippedPending + ' pending');
     if (skippedBad) parts.push(skippedBad + ' unreadable');
     if (bankChanged) parts.push(bankChanged + ' bank change' + (bankChanged === 1 ? '' : 's') + ' applied');
-    toast('Imported ' + parts.join(', '));
+    toast('Imported ' + parts.join(', '), true);
     if (fromPlaid) setTimeout(nextPlaidReview, modalTransitionMs());
   }
 
@@ -7449,7 +7481,8 @@
     var ok = false;
     try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
     document.body.removeChild(ta);
-    toast(ok ? 'Copied' : 'Could not copy');
+    toast(ok ? 'Copied' : 'Could not copy', ok);
+    if (ok) Motion.swapToCheck($agentBriefCopyBtn);
   }
 
   function copyAgentBrief() {
@@ -7460,7 +7493,7 @@
       try {
         var pending = clip.writeText(text);
         if (pending && pending.then) {
-          pending.then(function () { toast('Copied'); }, function () { copyAgentBriefFallback(text); });
+          pending.then(function () { toast('Copied', true); Motion.swapToCheck($agentBriefCopyBtn); }, function () { copyAgentBriefFallback(text); });
           return;
         }
       } catch (e) {}
@@ -7707,7 +7740,7 @@
       var msg = counts.added + ' new, ' + counts.already + ' already present';
       var photoCount = Object.keys(photoIds).length;
       if (photoCount) msg += ', ' + photoCount + ' receipts';
-      toast('Imported ' + msg);
+      toast('Imported ' + msg, true);
       return true;
     });
   }
@@ -7880,8 +7913,8 @@
   function pairBankSync() {
     var url = normalizeWorkerUrl($bankSyncUrl && $bankSyncUrl.value);
     var code = String(($bankSyncCode && $bankSyncCode.value) || '').trim();
-    if (!url) { toast('Enter the Worker URL (https://…)'); return Promise.resolve(false); }
-    if (!code) { toast('Enter the setup code'); return Promise.resolve(false); }
+    if (!url) { invalid('Enter the Worker URL (https://…)', $bankSyncUrl); return Promise.resolve(false); }
+    if (!code) { invalid('Enter the setup code', $bankSyncCode); return Promise.resolve(false); }
     return workerRequest(url, '/pair', 'POST', null, { setupCode: code }).then(function (r) {
       var token = r.data && r.data.deviceToken;
       if (r.status === 200 && typeof token === 'string' && /^[0-9a-f]{64}$/.test(token)) {
@@ -7890,13 +7923,14 @@
         } catch (e) { toast('Could not save pairing: storage is full'); return false; }
         if ($bankSyncCode) $bankSyncCode.value = '';
         renderBankSyncStatus();
+        Motion.decode($bankSyncStatus, $bankSyncStatus.textContent);
         renderHouseholdSettings();
-        toast('Bank sync paired');
+        toast('Bank sync paired', true);
         return true;
       }
       if (r.status === 0) toast('Could not reach the Worker');
       else if (r.status === 429) toast('Too many tries. Wait a few minutes');
-      else if (r.status === 401) toast('Setup code not accepted');
+      else if (r.status === 401) invalid('Setup code not accepted', $bankSyncCode);
       else toast('Pairing failed (' + r.status + ')');
       return false;
     });
@@ -7913,7 +7947,7 @@
       }
       try { localStorage.removeItem(SYNC_KEY); } catch (e) {}
       renderBankSyncStatus();
-      toast('This phone is disconnected');
+      toast('This phone is disconnected', true);
       return true;
     });
   }
@@ -8527,7 +8561,7 @@
       $householdJoinSheet.classList.remove('show');
     }
     clearPendingHouseholdJoin();
-    toast('Joined household');
+    toast('Joined household', true);
     window.location.reload();
   }
 
@@ -8597,12 +8631,12 @@
     var url = normalizeWorkerUrl($householdJoinUrl && $householdJoinUrl.value);
     var code = ($householdJoinCode && $householdJoinCode.value || '').trim();
     var pass = $householdJoinPass && $householdJoinPass.value || '';
-    if (!url || !code || !pass) { toast('Fill in all fields'); return; }
+    if (!url || !code || !pass) { invalid('Fill in all fields', !url ? $householdJoinUrl : !code ? $householdJoinCode : $householdJoinPass); return; }
     setHouseholdJoinBusy(true);
     workerRequest(url, '/household/pair', 'POST', null, { setupCode: code }).then(function (pr) {
       var net = householdJoinReachabilityToast(pr.status);
       if (net) { toast(net); setHouseholdJoinBusy(false); return; }
-      if (pr.status !== 200 || !pr.data.viewerToken) { toast('Setup code not accepted'); setHouseholdJoinBusy(false); return; }
+      if (pr.status !== 200 || !pr.data.viewerToken) { invalid('Setup code not accepted', $householdJoinCode); setHouseholdJoinBusy(false); return; }
       var vt = pr.data.viewerToken;
       workerRequest(url, '/snapshot', 'GET', 'Bearer ' + vt, null).then(function (sr) {
         var snapNet = householdJoinReachabilityToast(sr.status);
@@ -8626,7 +8660,7 @@
   function saveWriterHouseholdPassphrase() {
     if (isViewMode()) return;
     var pass = ($householdPassInput && $householdPassInput.value) || '';
-    if (pass.length < 8) { toast('Use at least 8 characters'); return; }
+    if (pass.length < 8) { invalid('Use at least 8 characters', $householdPassInput); return; }
     if (!loadSyncState()) { toast('Pair bank sync first'); return; }
     var h = loadHouseholdConfig();
     h.role = 'writer';
@@ -8638,7 +8672,7 @@
       return;
     }
     if ($householdPassInput) $householdPassInput.value = '';
-    toast('Household passphrase saved');
+    toast('Household passphrase saved', true);
     markHouseholdDirty();
     uploadHouseholdMirror();
   }
@@ -8826,7 +8860,7 @@
     buildCategoryButtons(); rebuildFilterDropdowns();
     renderAll(); renderCategoryList(); renderRecurringList();
     buildYearSelect(true); renderReport();
-    toast('All data cleared');
+    toast('All data cleared', true);
   }
 
   // ---------- Clear all ----------
@@ -9163,6 +9197,7 @@
     if (!el) return;
     el.textContent = msg || '';
     el.hidden = !msg;
+    if (msg) Motion.shake($('chaseBalanceAmountInput').closest('.balance-input-wrap'));
   }
 
   function chaseBalanceSheetDirty() {
@@ -9297,7 +9332,7 @@
     renderSettingsAccounts();
     renderHomeForecastCard();
     if (forecastScreenOpen) renderForecastScreen();
-    toast('Balance saved');
+    toast('Balance saved', true);
   }
 
   // Next card autopay = statement balance on its due date (user-entered in the Chase balance sheet).
@@ -9423,7 +9458,7 @@
         if (dateEl) dateEl.textContent = formatForecastDate(result.lastsUntil);
         if (daysEl) daysEl.textContent = result.daysAway + ' days away';
       }
-      if (balEl) balEl.textContent = fmtMoneyDisplay(result.startingBalance);
+      Motion.roll(balEl, fmtMoneyDisplay(result.startingBalance));
     } catch (err) {
       logBootSectionError('home forecast card', err);
       showHomeForecastError('Forecast could not be shown. Your balance and entries on this device are unchanged.');
@@ -10160,8 +10195,8 @@
     if (!editingForecastItemKey) return;
     var amt = parseFloat($('forecastItemAmountInput') && $('forecastItemAmountInput').value);
     var dateVal = $('forecastItemDateInput') && $('forecastItemDateInput').value;
-    if (isNaN(amt) || amt <= 0) { toast('Enter a valid amount'); return; }
-    if (!dateVal) { toast('Pick a date'); return; }
+    if (isNaN(amt) || amt <= 0) { invalid('Enter a valid amount', $('forecastItemAmountInput')); return; }
+    if (!dateVal) { invalid('Pick a date', $('forecastItemDateInput')); return; }
     var parts = dateVal.split('-');
     var nextTs = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10)).getTime();
     var meta = editingForecastItemMeta || {};
@@ -10183,7 +10218,7 @@
     if (m) m.classList.remove('show');
     renderHomeForecastCard();
     if (forecastScreenOpen) renderForecastScreen();
-    toast('Forecast updated');
+    toast('Forecast updated', true);
   }
 
   function resetForecastItemOverride() {
@@ -10197,7 +10232,7 @@
     if (m) m.classList.remove('show');
     renderHomeForecastCard();
     if (forecastScreenOpen) renderForecastScreen();
-    toast('Reset to detected schedule');
+    toast('Reset to detected schedule', true);
   }
 
   function skipForecastOccurrence() {
@@ -10222,7 +10257,7 @@
     if (m) m.classList.remove('show');
     renderHomeForecastCard();
     if (forecastScreenOpen) renderForecastScreen();
-    toast('Skipped this occurrence');
+    toast('Skipped this occurrence', true);
   }
 
   // The balance itself is on the line above, so the tag only says what is wrong with it.
@@ -10432,7 +10467,7 @@
     renderHomeForecastCard();
     if (forecastScreenOpen) renderForecastScreen();
     renderSettingsAccounts();
-    toast('Balance saved');
+    toast('Balance saved', true);
   }
 
   // Only the name changes. Forecasts, pairs and entries all use the account's id.
@@ -10446,7 +10481,7 @@
       return false;
     }
     renderAll();
-    toast('Renamed to ' + name);
+    toast('Renamed to ' + name, true);
     return true;
   }
 
@@ -10473,7 +10508,7 @@
         html += '<button type="button" class="settings-account-row settings-account-row-btn" data-balance-acct="' + escHtml(a.id) + '">';
         html += '<div class="settings-account-main">' + accountMiniIconHTML(a) + '<div><div class="settings-account-name">' + escHtml(a.name) + '</div>';
         html += '<div class="settings-account-sub">Bank account</div></div></div>';
-        html += '<span class="settings-value">Balance</span><span class="chevron" aria-hidden="true">›</span></button>';
+        html += '<span class="settings-value">' + (typeof a.currentBalance === 'number' ? fmtMoneyDisplay(a.currentBalance) : 'Set balance') + '</span><span class="chevron" aria-hidden="true">›</span></button>';
       } else if (a.type === 'credit_card') {
         var sub = 'Credit card';
         if (checking) sub += ' · paid from ' + checking.name;
@@ -10581,6 +10616,7 @@
     if (sheet) sheet.classList.remove('show');
   }
 
+  var shownTab = '';
   function switchTab(tab) {
     closeForecastScreen();
     closeOtherTransferSheet();
@@ -10617,6 +10653,8 @@
       currentTab = tab;
       if (tabSummary) tabSummary.hidden = false;
     }
+    var changed = shownTab !== tab;
+    shownTab = tab;
     if (tab === 'summary') {
       renderTotals(); renderRecent(); renderBackupReminder();
       renderHomeForecastCard();
@@ -10637,6 +10675,9 @@
       $versionLine.textContent = 'Version ' + APP_VERSION;
     }
     window.scrollTo(0, 0);
+    var header = $('tab-' + tab).querySelector('.screen-header-wrap');
+    if (header) header.classList.remove('compact'); // left scrolled last time
+    if (changed) Motion.stagger($('tab-' + tab));
   }
 
   $('viewAllBtn').addEventListener('click', function () { switchTab('history'); });
@@ -10681,9 +10722,13 @@
   if ($wrappedCloseBtn) $wrappedCloseBtn.addEventListener('click', closeWrappedModal);
   if ($wrappedDoneBtn) $wrappedDoneBtn.addEventListener('click', closeWrappedModal);
   var $homeForecastCard = $('homeForecastCard');
-  if ($homeForecastCard) $homeForecastCard.addEventListener('click', openForecastScreen);
+  if ($homeForecastCard) $homeForecastCard.addEventListener('click', function () {
+    Motion.expand($homeForecastCard, function () { return $('tab-forecast'); }, openForecastScreen);
+  });
   var $forecastBackBtn = $('forecastBackBtn');
-  if ($forecastBackBtn) $forecastBackBtn.addEventListener('click', closeForecastScreen);
+  if ($forecastBackBtn) $forecastBackBtn.addEventListener('click', function () {
+    Motion.expand($('tab-forecast'), function () { return $homeForecastCard; }, closeForecastScreen);
+  });
   var $forecastImportLink = $('forecastImportLink');
   if ($forecastImportLink) $forecastImportLink.addEventListener('click', function () {
     var inp = $('importFileInput');
@@ -10862,6 +10907,14 @@
   $amount.addEventListener('input', updateSaveState);
   $('addAmountDisplay').addEventListener('click', function (ev) { if (ev.target !== $amount) $amount.focus(); });
   $saveBtn.addEventListener('click', addEntry);
+  // While something is missing the button is off and taps fall through to the sheet: show what is missing.
+  $addSheet.querySelector('.modal').addEventListener('click', function (e) {
+    if (!$saveBtn.disabled || e.target !== e.currentTarget) return;
+    var b = $saveBtn.getBoundingClientRect();
+    if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) return;
+    if (!(parseFloat($amount.value) > 0)) Motion.shake($('addAmountDisplay'));
+    if (!selectedCat) Motion.shake($cats);
+  });
   $('addCategoryBtn').addEventListener('click', function () { openCategoryModal(null); });
 
   $note.addEventListener('keydown', function (e) {
@@ -10925,7 +10978,7 @@
   if ($addAccountSaveBtn) {
     $addAccountSaveBtn.addEventListener('click', function () {
       var name = ($newAccountName && $newAccountName.value || '').trim();
-      if (!name) { toast('Enter a name'); return; }
+      if (!name) { invalid('Enter a name', $newAccountName); return; }
       var id = createAccountRecord(name, newAccountType);
       if (pendingAddAccountFromImport) {
         importAccountPickId = id;

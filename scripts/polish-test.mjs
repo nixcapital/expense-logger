@@ -75,7 +75,8 @@ try {
   assert.ok(middle > 1000 && Math.abs(origin - middle) < 12, `origin ${origin}, middle of the screen ${middle}`);
   await page.click('#receiptModalClose');
   await page.waitForFunction(() => getComputedStyle(document.getElementById('tab-history')).transform === 'none');
-  // Opening a screen never makes what is on it jump.
+  // Opening a screen never makes what is on it jump. (Entrance motion off: it moves cards on purpose.)
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => {
     window.shifts.length = 0;
     localStorage.setItem('expenseLogger.accounts.v1', JSON.stringify([{ id: 'acct-checking', name: 'Checking', type: 'bank', color: '#20C997', currentBalance: 1000, balanceAsOf: new Date().toISOString().slice(0, 10) }]));
