@@ -1833,18 +1833,11 @@
   // is done with, so a missed month is posted once and a deleted row does not come back.
   function monthLabel(i) { return Math.floor(i / 12) + '-' + pad2(i % 12 + 1); }
 
+  // No postedThrough yet (item from an older version): an empty month could be one the user
+  // deleted on purpose, so only the current month is looked at. Catch-up starts from here.
   function recurringPostedThrough(rec, current) {
     var parts = /^(\d{4})-(\d{2})$/.exec(rec.postedThrough || '');
-    var last = null;
-    if (parts) last = +parts[1] * 12 + (+parts[2] - 1);
-    else {
-      entries.forEach(function (e) {
-        if (e.recurringId !== rec.id) return;
-        var d = new Date(e.ts);
-        last = Math.max(last || 0, d.getFullYear() * 12 + d.getMonth());
-      });
-    }
-    if (last == null) last = current - 1;
+    var last = parts ? +parts[1] * 12 + (+parts[2] - 1) : current - 1;
     return Math.max(last, current - 12);
   }
 
