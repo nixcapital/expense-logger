@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.16.1';
+  var APP_VERSION = '2.17.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -1978,6 +1978,12 @@
         }
       }
     });
+    if (!storageGuard.categories) entries.forEach(function (e) {
+      if (!Array.isArray(e.splits)) return;
+      e.splits.forEach(function (p) {
+        if (p && !catIds[p.categoryId]) { p.categoryId = catIds.other ? 'other' : categories[0].id; changed = true; }
+      });
+    });
     if (changed) { saveEntries(); saveCategories(); }
     categories.forEach(function (c) {
       if (c.id === 'other' && (c.color === '#adb5bd' || c.color === '#ADB5BD')) {
@@ -2348,12 +2354,17 @@
     if (q) {
       list = list.filter(function (e) {
         var acct = getAccount(e.accountId);
-        return [e.note, e.bankText, getCat(e.categoryId).name, acct && acct.name].some(function (text) {
+        var catNames = entryParts(e).map(function (p) { return getCat(p.categoryId).name; });
+        return [e.note, e.bankText, acct && acct.name].concat(catNames).some(function (text) {
           return text && String(text).toLowerCase().indexOf(q) !== -1;
         }) || amountMatchesSearch(e.amount, q);
       });
     }
-    if (catFilter) list = list.filter(function (e) { return e.categoryId === catFilter; });
+    // One category: a split expense shows with only that category's part, so the total matches Home.
+    if (catFilter) list = list.filter(function (e) { return entryAmountIn(e, catFilter) > 0; }).map(function (e) {
+      return entryParts(e).length < 2 ? e
+        : Object.assign({}, e, { categoryId: catFilter, amount: entryAmountIn(e, catFilter), splits: null, splitTotal: e.amount });
+    });
     if (uiState.activityAccountId) {
       var acctId = uiState.activityAccountId;
       list = list.filter(function (e) {
@@ -2444,10 +2455,11 @@
     } else if (hasNote) {
       var parsed = parseActivityNoteForRow(noteRaw, cat.name);
       title.textContent = parsed.title;
-      subBits.push(escHtml(activitySubtitleLine(cat.name, parsed.title, parsed.noteTag)));
+      subBits.push(escHtml(activitySubtitleLine(entryCategoryNames(e), parsed.title, parsed.noteTag)));
     } else {
-      title.textContent = cat.name;
+      title.textContent = entryCategoryNames(e);
     }
+    if (e.splitTotal) subBits.push('Part of ' + fmtMoneyDisplay(e.splitTotal));
     if (e.recurringId) subBits.push('Recurring');
     if (e.hasReceipt) subBits.push(uiIcon('ui-camera', 'xs'));
     main.appendChild(title);
@@ -2981,6 +2993,23 @@
   });
 
   // ---------- Summary / chart ----------
+  function entryParts(e) { return window.ExpenseWrapped.entryParts(e); }
+
+  /** "Groceries + Fun" for a split expense, else the one category's name. */
+  function entryCategoryNames(e) {
+    var names = [];
+    entryParts(e).forEach(function (p) {
+      var name = getCat(p.categoryId).name;
+      if (names.indexOf(name) === -1) names.push(name);
+    });
+    return names.length > 2 ? names[0] + ' + ' + (names.length - 1) + ' more' : names.join(' + ');
+  }
+
+  /** How much of an expense belongs to one category (0 when none of it does). */
+  function entryAmountIn(e, catId) {
+    return Math.round(entryParts(e).reduce(function (s, p) { return p.categoryId === catId ? s + p.amount : s; }, 0) * 100) / 100;
+  }
+
   function getSummaryData(y, m) {
     var monthEntries = entries.filter(function (e) {
       return isSameMonth(e.ts, y, m) && entryCountsAsSpending(e);
@@ -2990,8 +3019,7 @@
     categories.forEach(function (c) { byCat[c.id] = 0; });
     monthEntries.forEach(function (e) {
       total += e.amount;
-      if (byCat[e.categoryId] === undefined) byCat[e.categoryId] = 0;
-      byCat[e.categoryId] += e.amount;
+      entryParts(e).forEach(function (p) { byCat[p.categoryId] = (byCat[p.categoryId] || 0) + p.amount; });
     });
     return { entries: monthEntries, total: total, byCat: byCat };
   }
@@ -3329,7 +3357,7 @@
     var cat = getCat(e.categoryId);
     var day = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     var note = String(e.note || '').trim();
-    var text = note ? escHtml(note) + '<span class="report-tx-cat">' + escHtml(cat.name) + '</span>' : escHtml(cat.name);
+    var text = note ? escHtml(note) + '<span class="report-tx-cat">' + escHtml(entryCategoryNames(e)) + '</span>' : escHtml(entryCategoryNames(e));
     return '<tr' + (extra ? ' class="report-tx-extra"' : '') + '><td class="report-tx-date">' + day + '</td><td class="report-cat-cell">'
       + '<span class="report-tx-label">' + iconBadge(cat, 'xs')
       + '<span class="report-tx-label-text">' + text + '</span></span></td>'
@@ -5007,14 +5035,18 @@
     }
     if (!fallback) return;
     var moveCount = 0;
-    entries.forEach(function (e) { if (e.categoryId === id) moveCount++; });
+    entries.forEach(function (e) { if (e.categoryId === id || entryAmountIn(e, id) > 0) moveCount++; });
     var fallbackId = fallback.id;
     var confirmOpts = {
       title: 'Delete "' + cat.name + '"?',
       confirmLabel: 'Delete',
       onConfirm: function () {
         hideDestructiveConfirm();
-        var move = function (x) { return x.categoryId === id ? Object.assign({}, x, { categoryId: fallbackId }) : x; };
+        var move = function (x) {
+          var next = x.categoryId === id ? Object.assign({}, x, { categoryId: fallbackId }) : x;
+          if (!Array.isArray(x.splits) || !x.splits.some(function (p) { return p && p.categoryId === id; })) return next;
+          return Object.assign({}, next, { splits: x.splits.map(move) });
+        };
         var prevEntries = entries;
         var prevRecurring = recurringItems;
         entries = entries.map(move);
@@ -5420,6 +5452,7 @@
     if ($editRememberRow) $editRememberRow.hidden = false;
     updateEditTransferInfoText();
     updateEditRememberSub();
+    $('editSplitField').hidden = editEntryTypeMode !== 'expense';
     if ($editSheetTitle) {
       var refund = isCardAccount($editAccount && $editAccount.value);
       if (seg) seg.querySelector('[data-edit-type="income"]').textContent = refund ? 'Refund' : 'Income';
@@ -5469,6 +5502,7 @@
           el.setAttribute('aria-checked', on ? 'true' : 'false');
         });
         updateEditRememberSub();
+        updateEditSplitRest();
       });
       $editCategoryGrid.appendChild(btn);
     });
@@ -5481,6 +5515,51 @@
       $editCategory.innerHTML = html;
       $editCategory.value = selectedId || '';
     }
+  }
+
+  // Splits: each row takes an amount out of the main category, which keeps the rest.
+  function renderEditSplits(parts) {
+    $('editSplitRows').innerHTML = '';
+    parts.forEach(addEditSplitRow);
+    updateEditSplitRest();
+  }
+
+  function addEditSplitRow(part) {
+    var row = document.createElement('div');
+    row.className = 'edit-split-row';
+    var options = '<option value="">Category</option>';
+    categories.forEach(function (c) {
+      if (c.id !== INCOME_CATEGORY_ID) options += '<option value="' + escHtml(c.id) + '">' + escHtml(c.name) + '</option>';
+    });
+    row.innerHTML = '<select aria-label="Split category">' + options + '</select>'
+      + '<div class="amount-wrap"><span class="dollar">$</span><input type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" aria-label="Split amount"></div>'
+      + '<button type="button" class="edit-split-remove" aria-label="Remove split">\u2715</button>';
+    row.querySelector('select').value = part.categoryId || '';
+    row.querySelector('input').value = part.amount || '';
+    row.addEventListener('input', updateEditSplitRest);
+    row.querySelector('button').addEventListener('click', function () { row.remove(); updateEditSplitRest(); });
+    $('editSplitRows').appendChild(row);
+  }
+
+  function readEditSplits() {
+    return Array.prototype.map.call($('editSplitRows').children, function (row) {
+      return { categoryId: row.querySelector('select').value, amount: Math.round((parseFloat(row.querySelector('input').value) || 0) * 100) / 100 };
+    });
+  }
+
+  function editSplitRest() {
+    return Math.round(((parseFloat($editAmount.value) || 0) - readEditSplits().reduce(function (s, p) { return s + p.amount; }, 0)) * 100) / 100;
+  }
+
+  function updateEditSplitRest() {
+    var el = $('editSplitRest');
+    var rest = editSplitRest();
+    el.hidden = !$('editSplitRows').children.length;
+    el.classList.toggle('is-over', rest <= 0);
+    el.textContent = rest > 0
+      ? getCat(editSelectedCatId).name + ' gets the rest: ' + fmtMoneyDisplay(rest)
+      : 'The split has to be less than the full amount.';
+    $('editSplitAddBtn').textContent = el.hidden ? 'Split with another category' : '+ Add another category';
   }
 
   function openEntryEditor(entryId) {
@@ -5501,6 +5580,7 @@
     $editNote.value = entry.note || '';
     $editDate.value = toDateInputValue(entry.ts);
     buildEditCategoryGrid(entry.categoryId);
+    renderEditSplits(entryParts(entry).slice(1));
     rebuildEditAccountSelect(entry.accountId || '');
     setEditEntryTypeMode(entryEditXferMode(entry));
     if ($editCategoryMeta) {
@@ -5511,11 +5591,13 @@
     if ($editRememberImports) $editRememberImports.checked = false;
 
     // Receipt preview
+    $('editReceiptField').hidden = true;
     idbGet('receipt:' + entryId).then(function (rec) {
       if (rec && rec.dataURL) {
         $receiptModalImg.src = rec.dataURL;
         $receiptModalImg.hidden = false;
         $receiptModalDelete.hidden = false;
+        $('editReceiptField').hidden = false;
       } else {
         $receiptModalImg.removeAttribute('src');
         $receiptModalImg.hidden = true;
@@ -5562,6 +5644,10 @@
     var catId = editSelectedCatId || ($editCategory && $editCategory.value);
     if (!catId && editEntryTypeMode === 'expense') { toast('Pick a category'); return; }
 
+    var splits = editEntryTypeMode === 'expense' ? readEditSplits() : [];
+    if (splits.some(function (p) { return !p.categoryId || p.amount <= 0; })) { toast('Each split needs a category and an amount'); return; }
+    if (splits.length && editSplitRest() <= 0) { toast('The split has to be less than the full amount'); return; }
+
     var prevCat = editEntrySnapshot ? editEntrySnapshot.categoryId : entry.categoryId;
     var mKey = merchantMatchKey(entry.note || entry.bankText);
 
@@ -5571,6 +5657,8 @@
     applyEditTypeToEntry(entry, editEntryTypeMode);
     var isRefund = editEntryTypeMode === 'income' && isCardAccount($editAccount ? $editAccount.value : entry.accountId);
     if (editEntryTypeMode === 'expense' || editEntryTypeMode === 'other' || isRefund) entry.categoryId = catId || original.categoryId;
+    if (splits.length) entry.splits = splits;
+    else delete entry.splits;
     entry.note = $editNote.value.trim();
     entry.ts = fromDateInputValue($editDate.value, entry.ts);
     if ($editAccount) {
@@ -5699,6 +5787,7 @@
           $receiptModalImg.removeAttribute('src');
           $receiptModalImg.hidden = true;
           $receiptModalDelete.hidden = true;
+          $('editReceiptField').hidden = true;
           toast('Receipt deleted');
         });
       }
@@ -5707,6 +5796,8 @@
   if ($editSaveBtn) $editSaveBtn.addEventListener('click', saveEntryEdit);
   if ($editDeleteBtn) $editDeleteBtn.addEventListener('click', deleteEntryFromEditor);
   if ($editAmount) $editAmount.addEventListener('input', updateEditTransferInfoText);
+  if ($editAmount) $editAmount.addEventListener('input', updateEditSplitRest);
+  $('editSplitAddBtn').addEventListener('click', function () { addEditSplitRow({}); updateEditSplitRest(); });
   var editTypeSeg = $('editTypeSeg');
   if (editTypeSeg) {
     if ($editAccount) $editAccount.addEventListener('change', function () { setEditEntryTypeMode(editEntryTypeMode); });
@@ -7393,7 +7484,7 @@
     if (entries.length === 0) { toast('Nothing to export yet'); return; }
     var sorted = entries.slice().sort(function (a, b) { return a.ts - b.ts; });
     var lines = [];
-    lines.push(['Date','Time','Category','Amount','Note','Recurring','Receipt'].join(','));
+    lines.push(['Date','Time','Category','Amount','Note','Recurring','Receipt','Split'].join(','));
     sorted.forEach(function (e) {
       var d = new Date(e.ts);
       var dateStr = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
@@ -7404,7 +7495,8 @@
         csvField(cat.name), e.amount.toFixed(2),
         csvField(e.note || ''),
         e.recurringId ? 'Yes' : 'No',
-        e.hasReceipt ? 'Yes' : 'No'
+        e.hasReceipt ? 'Yes' : 'No',
+        csvField(entryParts(e).slice(1).map(function (p) { return getCat(p.categoryId).name + ' ' + p.amount.toFixed(2); }).join('; '))
       ].join(','));
     });
     var csv = '\uFEFF' + lines.join('\r\n');
@@ -7681,9 +7773,11 @@
           if (haveContent[key]) { haveContent[key]--; already++; return; }
           e.id = uid();
         }
-        if (!categories.some(function (c) { return c.id === e.categoryId; })) {
-          categories.push({ id: e.categoryId, name: e.categoryId, emoji: '📦', color: '#adb5bd' });
-        }
+        [e].concat(Array.isArray(e.splits) ? e.splits : []).forEach(function (p) {
+          if (p && p.categoryId && !categories.some(function (c) { return c.id === p.categoryId; })) {
+            categories.push({ id: p.categoryId, name: p.categoryId, emoji: '📦', color: '#adb5bd' });
+          }
+        });
         haveId[e.id] = true;
         entries.push(e);
         added++;
