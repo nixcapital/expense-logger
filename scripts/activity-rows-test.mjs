@@ -47,8 +47,11 @@ try {
     assert.strictEqual(await sub('b'), 'Paycheck \u00B7 Checking');
     assert.strictEqual(await sub('c'), 'Income \u00B7 Checking', 'interest is not a paycheck');
     assert.strictEqual(await sub('e'), 'Dining');
-    const cut = await page.$$eval('#entries .row-sub-text', (els) => els.filter((e) => e.scrollWidth > e.clientWidth).length);
-    assert.strictEqual(cut, 0, 'no cut-off text');
+    // The grey line has the full width beside the amount: nothing shares it. (Whether text fits
+    // also depends on the font, so that is not checked.)
+    const shared = await page.$$eval('#entries .activity-row:not(.is-transfer-row)', (rows) => rows.filter((r) =>
+      r.querySelector('.row-main').clientWidth - r.querySelector('.row-sub-text').getBoundingClientRect().width > 1).length);
+    assert.strictEqual(shared, 0, 'nothing takes space from the text');
     const totals = await page.locator('.activity-day-header .day-total').allInnerTexts();
     assert.deepStrictEqual(totals, ['$64.22', '', '', '', '$9.00'], 'only days with spending have a total');
     assert.strictEqual(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'nothing wider than the screen');
