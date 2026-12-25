@@ -86,7 +86,7 @@ async function mockWorker(context) {
 function entryDoc(entryId) {
   return {
     backupFormat: 2,
-    appVersion: '2.12.1',
+    appVersion: '2.13.0',
     createdAt: new Date().toISOString(),
     storage: {
       'expenseLogger.entries.v1': JSON.stringify([
@@ -126,7 +126,7 @@ async function run() {
   const encOld = await page.evaluate(async (pass) => {
     const doc = {
       backupFormat: 2,
-      appVersion: '2.12.1',
+      appVersion: '2.13.0',
       createdAt: new Date().toISOString(),
       storage: {
         'expenseLogger.entries.v1': JSON.stringify([
@@ -151,7 +151,7 @@ async function run() {
     localStorage.setItem(lastKey, '1');
     return window.ExpenseLoggerBackup.commitBackupRestore({
       backupFormat: 2,
-      appVersion: '2.12.1',
+      appVersion: '2.13.0',
       createdAt: new Date().toISOString(),
       storage: {
         'expenseLogger.entries.v1': JSON.stringify([
@@ -172,7 +172,7 @@ async function run() {
   const encNew = await page.evaluate(async (pass) => {
     const doc = {
       backupFormat: 2,
-      appVersion: '2.12.1',
+      appVersion: '2.13.0',
       createdAt: new Date().toISOString(),
       storage: {
         'expenseLogger.entries.v1': JSON.stringify([
@@ -191,8 +191,10 @@ async function run() {
   global.__testSnapId = 2;
 
   const getCallsBefore = calls.filter((c) => c.path === '/snapshot' && c.method === 'GET').length;
-  await page.evaluate(() => window.ExpenseLoggerTest.refreshViewerHouseholdSnapshot(true));
-  await page.waitForNavigation({ waitUntil: 'networkidle' });
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: 'networkidle' }),
+    page.evaluate(() => { window.ExpenseLoggerTest.refreshViewerHouseholdSnapshot(true); })
+  ]);
 
   ids = await page.evaluate(() => JSON.parse(localStorage.getItem('expenseLogger.entries.v1')).map((e) => e.id));
   assert.deepStrictEqual(ids, ['snap-new'], 'viewer picked up newer snapshot');
