@@ -24,7 +24,7 @@ await new Promise((r) => server.listen(PORT, r));
 
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 428, height: 926 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  const page = await browser.newPage({ viewport: { width: 428, height: 926 }, serviceWorkers: 'block' });
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -44,14 +44,16 @@ try {
   await page.waitForSelector('#addSheet.show');
   for (const value of ['', '7', '64.22', '12845.50']) {
     await page.fill('#amount', value);
-    const gap = (await box('#amount')).x - await right('.add-amount-prefix');
-    assert.ok(gap >= 0 && gap < 12, `"${value}": $ sits ${gap}px from the amount`);
-    // Reduced motion gives every style change a 0.01ms transition, so wait a frame for the new width.
-    await page.waitForFunction(() => { const el = document.getElementById('amount'); return el.scrollWidth <= el.clientWidth; }, null, { timeout: 3000 })
-      .catch(() => { throw new Error(`"${value}" is cut off`); });
+    // One reading per frame: styles settle a frame after typing.
+    await page.waitForFunction(() => {
+      const el = document.getElementById('amount');
+      const gap = el.getBoundingClientRect().left - document.querySelector('.add-amount-prefix').getBoundingClientRect().right;
+      return gap >= 0 && gap < 12 && el.scrollWidth <= el.clientWidth;
+    }, null, { timeout: 4000 }).catch(() => { throw new Error(`"${value}": the $ is not next to the amount, or the amount is cut off`); });
   }
   assert.ok((await box('#addCancelBtn')).x <= 24, 'Cancel sits at the left edge');
   assert.strictEqual(await page.locator('#addAccountRowIcon svg').count(), 1, 'Account has an icon before one is picked');
+  await page.locator('#recurring').click({ trial: true });
   const sw = await box('#recurring');
   assert.deepStrictEqual([Math.round(sw.width), Math.round(sw.height)], [51, 31], 'switch size');
   const track = () => page.$eval('#recurring', (el) => getComputedStyle(el).backgroundColor);
@@ -64,19 +66,21 @@ try {
   // Edit sheet
   await page.click('.recent-open');
   await page.waitForSelector('#receiptModal.show');
-  assert.strictEqual(await page.innerText('#editCategoryMeta'), 'On your statement: FAKE GROCER #12');
-  assert.match(await page.innerText('#editRememberSub'), /Fake Grocer.*imports as Groceries/);
+  assert.strictEqual(await page.isVisible('#editCategoryMeta'), true);
+  assert.strictEqual(await page.textContent('#editCategoryMeta'), 'On your statement: FAKE GROCER #12');
+  assert.match(await page.textContent('#editRememberSub'), /Fake Grocer.*imports as Groceries/);
   await page.click('#editCategoryGrid [data-id="dining"]');
-  assert.match(await page.innerText('#editRememberSub'), /imports as Dining/, 'follows the picked category');
+  assert.match(await page.textContent('#editRememberSub'), /imports as Dining/, 'follows the picked category');
   await page.click('#editTypeSeg [data-edit-type="transfer"]');
-  assert.match(await page.innerText('#editRememberSub'), /imports as Transfer/);
+  assert.match(await page.textContent('#editRememberSub'), /imports as Transfer/);
   await page.click('#receiptModalClose');
 
   // Budgets: name and amount on one line, Save at the right edge
   await page.click('#editBudgetsBtn');
   await page.waitForSelector('#budgetModal.show');
-  const label = await box('#budgetEditList .budget-row-label');
-  const input = await box('#budgetEditList input');
+  await page.locator('#budgetSaveBtn').click({ trial: true }); // the sheet has stopped moving
+  const label = await box('#budgetEditList .budget-settings-field:first-child .budget-row-label');
+  const input = await box('#budgetEditList .budget-settings-field:first-child input');
   assert.ok(Math.abs((label.y + label.height / 2) - (input.y + input.height / 2)) < 2, 'one line per budget');
   assert.ok(input.height >= 44, 'budget field is easy to tap');
   assert.ok(Math.abs(await right('#budgetSaveBtn') - await right('#budgetEditList')) <= 1, 'Save sits at the right edge');
