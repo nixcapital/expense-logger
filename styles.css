@@ -1,10 +1,11 @@
-/* Expense Logger 2.13.1 — dark-first, iOS-style */
+/* Expense Logger 2.13.2 — dark-first, iOS-style */
 
 :root {
   --bg: #0B0C10;
   --card: #16181F;
   --raised: #1F222B;
   --sep: rgba(255,255,255,.08);
+  --switch-off: #3A3D47;
   --text: #F2F4F8;
   --text-dim: #8A91A3;
   --text-secondary: #A8B0C2;
@@ -37,6 +38,7 @@
     --card: #FFFFFF;
     --raised: #FFFFFF;
     --sep: rgba(0,0,0,.08);
+    --switch-off: #C9CED8;
     --text: #0E1116;
     --text-dim: #5E6573;
     --text-secondary: #5E6573;
@@ -700,7 +702,7 @@ input[type="number"] {
   cursor: pointer;
   min-height: 52px;
 }
-.save-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.save-btn:disabled { background: var(--raised); color: var(--text-dim); cursor: not-allowed; }
 .link-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .flex1 { flex: 1; }
 
@@ -1310,7 +1312,7 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
   flex-shrink: 0;
 }
 .activity-filter-sheet {
-  padding: 0 var(--sp-4) var(--sp-6);
+  padding: 0 0 var(--sp-6);
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
@@ -1629,9 +1631,10 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 }
 .sheet-header-trailing { justify-self: end; }
 .sheet-header > .sheet-cancel { justify-self: start; }
-.sheet-header > .link-btn:not(.sheet-header-trailing) { justify-self: start; }
+.sheet-header > .link-btn:first-child { justify-self: start; }
+.sheet-header > h3 ~ .link-btn { grid-column: 3; justify-self: end; white-space: nowrap; }
 .sheet-header-spacer { width: 1px; justify-self: end; }
-.sheet-cancel { width: auto; min-height: 36px; padding: 8px 12px; margin: 0; justify-self: start; }
+.sheet-cancel { width: auto; min-height: 44px; padding: var(--sp-2) 0; margin: 0; background: none; color: var(--accent); justify-self: start; }
 
 .add-amount-display {
   display: flex;
@@ -1645,21 +1648,22 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 }
 .add-amount-prefix { font-size: 44px; font-weight: 700; color: var(--text-dim); flex-shrink: 0; }
 .add-amount-display input {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
-  width: 0;
+  width: 3.8ch;
   max-width: 100%;
   background: transparent;
   border: none;
   font-size: clamp(28px, 10vw, 44px);
   line-height: 48px;
   font-weight: 700;
-  text-align: center;
+  text-align: left;
   font-variant-numeric: tabular-nums;
   padding: 0;
   box-shadow: none;
 }
-.add-cats { max-width: 100%; }
+.add-cats { max-width: 100%; margin-bottom: var(--sp-3); }
+.add-sheet .grouped-rows { margin-bottom: var(--sp-3); }
 .grouped-rows { padding: 0; overflow: hidden; max-width: 100%; }
 .grouped-row {
   width: 100%;
@@ -1701,11 +1705,33 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
   width: 51px;
   height: 31px;
   max-width: 51px;
-  accent-color: var(--accent);
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  border-radius: 16px;
+  background: var(--switch-off);
+  cursor: pointer;
+  transition: background 0.2s ease;
   justify-self: end;
   grid-column: 3;
   flex-shrink: 0;
 }
+.ios-switch::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s ease;
+}
+.ios-switch:checked { background: var(--accent); }
+.ios-switch:checked::before { transform: translateX(20px); }
+.ios-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .toggle-switch {
   position: relative;
   flex-shrink: 0;
@@ -3451,15 +3477,26 @@ a.settings-row-btn { text-decoration: none; }
   font-size: 15px;
   line-height: 1.35;
 }
-.edit-remember-row {
+.field .edit-remember-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 12px;
+  margin: 0;
   min-height: 44px;
-  padding: 8px 0;
+  font-weight: 400;
 }
+.field .edit-remember-row[hidden], .edit-remember-field:has(> [hidden]) { display: none; }
+.edit-type-seg { display: flex; width: 100%; }
+.edit-type-seg .seg-btn { flex: 1; min-height: 40px; }
+#budgetEditList .budget-settings-field { margin-bottom: var(--sp-2); }
+.budget-settings-field { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.field .budget-row-label { display: flex; align-items: center; gap: var(--sp-3); margin: 0; min-width: 0; font-size: 17px; font-weight: 400; color: var(--text); }
+.budget-row-label > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.budget-settings-field .amount-wrap { flex: 0 0 136px; }
+.budget-settings-field .amount-wrap input { padding: 10px 14px 10px 30px; text-align: right; font-variant-numeric: tabular-nums; }
+.account-row-icon svg { width: 22px; height: 22px; color: var(--text-dim); }
+.account-row-icon .account-mini-icon svg { width: 10px; height: 10px; color: inherit; }
 .edit-remember-title { display: block; font-size: 17px; color: var(--text); }
 .edit-remember-sub { display: block; font-size: 13px; color: var(--text-dim); margin-top: 2px; }
 .bulk-recat-prompt {
