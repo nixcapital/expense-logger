@@ -1,15 +1,16 @@
 /**
  * Bank sync pull into import review (Plaid E, #51). Mock Worker via Playwright route; fake data.
- * Money asserts are in cents. Run: node scripts/sync-import-test.mjs   (EL_ROOT if not /workspace)
+ * Money asserts are in cents. Run: node scripts/sync-import-test.mjs
  */
 import { chromium } from 'playwright';
 import { createServer } from 'http';
 import { readFileSync, existsSync } from 'fs';
-import { join, extname } from 'path';
+import { join, extname, dirname, resolve } from 'path';
+import { fileURLToPath } from 'url';
 import assert from 'assert';
 
 const PORT = 8942;
-const ROOT = process.env.EL_ROOT || '/workspace';
+const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKER = 'https://sync.example.test';
 const TOKEN = 'ef'.repeat(32);
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
