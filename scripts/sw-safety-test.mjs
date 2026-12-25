@@ -37,7 +37,15 @@ try {
   let loads = 0;
   page.on('load', () => { loads++; });
   const url = `http://127.0.0.1:${PORT}/index.html`;
-  const cacheKeys = () => page.evaluate(() => caches.keys());
+  // An update may reload the page in the middle of a look at the caches: look again then.
+  const cacheKeys = async () => {
+    for (let i = 0; ; i++) {
+      try { return await page.evaluate(() => caches.keys()); } catch (e) {
+        if (i === 5 || !/context was destroyed|navigation/i.test(String(e))) throw e;
+        await page.waitForLoadState('load');
+      }
+    }
+  };
   const update = (name) => {
     release = name;
     return page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()).then(() => {}));
@@ -77,8 +85,12 @@ try {
   // A missing icon does not block an update; a missing app file does.
   await page.evaluate(() => sessionStorage.removeItem('expenseLogger.swReloadGuard'));
   missing = JSON.parse(readFileSync(join(ROOT, 'icons/icons.json')))[0] + '.svg';
+  before = loads;
   await update('icon');
   await active('-icon');
+  for (let i = 0; i < 60 && loads === before; i++) await page.waitForTimeout(100);
+  assert.strictEqual(loads, before + 1, 'reloads into the update');
+  await page.waitForFunction(() => window.__elBootCompleted);
   missing = '/forecast.js';
   await update('bad').catch(() => {});
   await page.waitForTimeout(1500);
