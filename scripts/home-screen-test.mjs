@@ -35,7 +35,7 @@ const open = async (rows) => {
   await page.clock.setFixedTime(new Date(2026, 9, 16, 15));
   await page.addInitScript((data) => {
     localStorage.setItem('expenseLogger.entries.v1', JSON.stringify(data));
-    localStorage.setItem('expenseLogger.budgets.v1', JSON.stringify({ groceries: 100, dining: 80 }));
+    localStorage.setItem('expenseLogger.budgets.v1', JSON.stringify({ groceries: 100, dining: 80, income: 9000 }));
   }, rows);
   await page.goto(`http://127.0.0.1:${PORT}/index.html`);
   await page.waitForSelector('#app:not([hidden])');
@@ -82,7 +82,9 @@ try {
   assert.strictEqual(await page.inputValue('#editAmount'), '150', 'the whole row opens the expense');
   await page.click('#receiptModalClose');
 
+  assert.match(await page.innerText('#heroBudgetMeta'), /over \$180/, 'the Income budget is not part of the limit');
   await page.click('[data-tab="settings"]');
+  assert.strictEqual(await page.locator('[data-budget-cat="income"]').count(), 0);
   await page.evaluate(() => {
     const input = document.querySelector('[data-budget-cat="groceries"]');
     input.value = '400';
@@ -90,6 +92,7 @@ try {
   });
   await page.click('[data-tab="summary"]');
   assert.strictEqual(await page.locator('#legend .amt').first().innerText(), '$150.00 of $400.00', 'budget edited in Settings shows on Home');
+  assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('expenseLogger.budgets.v1')).income), 9000, 'saved value kept');
   assert.deepStrictEqual(errors, [], 'no page errors');
 
   const empty = await open([]);
