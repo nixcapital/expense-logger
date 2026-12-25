@@ -72,9 +72,9 @@ try {
   assert.deepStrictEqual(r.out[3].days, ['2026-8-31', '2026-9-30', '2026-10-31', '2026-11-30'], 'missed months are caught up once');
   assert.strictEqual(r.out[3].recurring[0].postedThrough, '2026-11');
 
-  r = await boot([rent({ dayOfMonth: 5 })], [posted(2026, 8, 5)], ['2026-10-10',
+  r = await boot([rent({ dayOfMonth: 5 })], [posted(2026, 7, 5)], ['2026-10-10',
     () => localStorage.setItem('expenseLogger.entries.v1', '[]'), '2026-10-11']);
-  assert.deepStrictEqual(r.out[0].days, ['2026-9-5', '2026-10-5']);
+  assert.deepStrictEqual(r.out[0].days, ['2026-8-5', '2026-10-5'], 'first run after the update: an old gap may be a deleted row, so it stays');
   assert.deepStrictEqual(r.out[1].days, [], 'deleted rows do not come back');
 
   r = await boot([rent({ dayOfMonth: 5, paused: true })], [posted(2026, 8, 5)], ['2026-12-10', () => {
