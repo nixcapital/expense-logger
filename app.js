@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.10.0';
+  var APP_VERSION = '2.10.1';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var DEFAULT_ACCOUNT_CHECKING = 'acct-checking';
@@ -4908,21 +4908,31 @@
       confirmLabel: 'Delete',
       onConfirm: function () {
         hideDestructiveConfirm();
-        entries.forEach(function (e) { if (e.categoryId === id) e.categoryId = fallbackId; });
-        saveEntries();
+        var move = function (x) { return x.categoryId === id ? Object.assign({}, x, { categoryId: fallbackId }) : x; };
+        var prevEntries = entries;
+        var prevRecurring = recurringItems;
+        entries = entries.map(move);
+        recurringItems = recurringItems.map(move);
+        if (!saveEntries() || !saveRecurring()) {
+          entries = prevEntries;
+          recurringItems = prevRecurring;
+          saveEntries();
+          toast(saveFailedMessage(STORAGE_KEY));
+          return;
+        }
         categories = categories.filter(function (c) { return c.id !== id; });
         delete budgets[id];
         saveCategories(); saveBudgets();
-        recurringItems = recurringItems.filter(function (r) { return r.categoryId !== id; });
-        saveRecurring();
         renderAll(); rebuildFilterDropdowns();
         renderCategoryList(); renderBudgetSettings(); renderRecurringList();
         toast('Category deleted');
       }
     };
-    if (moveCount > 0) {
-      confirmOpts.hint = moveCount + ' expense' + (moveCount === 1 ? '' : 's') + ' will move to ' + fallback.name;
-    }
+    var recurringCount = recurringItems.filter(function (r) { return r.categoryId === id; }).length;
+    var moving = [];
+    if (moveCount) moving.push(moveCount + ' expense' + (moveCount === 1 ? '' : 's'));
+    if (recurringCount) moving.push(recurringCount + ' recurring item' + (recurringCount === 1 ? '' : 's'));
+    if (moving.length) confirmOpts.hint = moving.join(' and ') + ' will move to ' + fallback.name;
     openDestructiveConfirm(confirmOpts);
   }
 
