@@ -123,6 +123,7 @@
       var h = loadHouseholdConfigRaw() || {};
       if (h.role !== 'writer') return;
       h.dirty = true;
+      h.rev = (h.rev || 0) + 1; // lets an upload see that the ledger changed while it ran
       localStorage.setItem(HOUSEHOLD_KEY, JSON.stringify(h));
     } catch (e) {}
   }
@@ -8484,9 +8485,10 @@
     });
   }
 
-  function clearHouseholdDirty() {
+  /** Marks the uploaded copy as current, unless the ledger changed after `uploadedRev`. */
+  function clearHouseholdDirty(uploadedRev) {
     var h = loadHouseholdConfig();
-    if (h.role !== 'writer') return;
+    if (h.role !== 'writer' || (h.rev || 0) !== uploadedRev) return;
     h.dirty = false;
     saveHouseholdConfig(h);
   }
@@ -8530,14 +8532,16 @@
     if (!sync) return Promise.resolve(false);
     var url = sync.workerUrl;
     var saltB64 = h.saltB64 || '';
+    var uploadedRev = h.rev || 0;
     return encryptHouseholdSnapshot(pass, saltB64).then(function (enc) {
-      if (!h.saltB64) {
-        h.saltB64 = enc.saltB64;
-        saveHouseholdConfig(h);
+      if (!saltB64) {
+        var latest = loadHouseholdConfig(); // `h` may be out of date by now
+        latest.saltB64 = enc.saltB64;
+        saveHouseholdConfig(latest);
       }
       return workerRequest(url, '/snapshot', 'POST', 'Bearer ' + sync.deviceToken, { blob: enc.blob }).then(function (r) {
         if (r.status !== 200) return false;
-        clearHouseholdDirty();
+        clearHouseholdDirty(uploadedRev);
         return pushHouseholdBriefs(url, sync.deviceToken).then(function (briefOk) {
           setHouseholdBriefDirty(!briefOk);
           return briefOk;
@@ -8773,14 +8777,25 @@
 
   function finishHouseholdJoin(workerUrl, viewerToken, passphrase, blob, snapshotId) {
     return decryptHouseholdSnapshot(passphrase, blob).then(function (doc) {
+      // Pairing details first: if they can't be stored, this phone keeps its own data.
+      var prevConfig = loadHouseholdConfigRaw();
+      var prevPass = loadHouseholdPassphrase();
+      var putBack = function () {
+        saveHouseholdPassphrase(prevPass);
+        if (prevConfig) saveHouseholdConfig(prevConfig);
+        else try { localStorage.removeItem(HOUSEHOLD_KEY); } catch (e) {}
+        return false;
+      };
+      if (!saveHouseholdPassphrase(passphrase) || !saveHouseholdConfig({
+        role: 'viewer',
+        workerUrl: workerUrl,
+        viewerToken: viewerToken
+      })) {
+        toast('Not joined. Storage is full or blocked. Your data is unchanged.');
+        return putBack();
+      }
       return commitBackupRestore(doc).then(function (ok) {
-        if (!ok) return false;
-        saveHouseholdPassphrase(passphrase);
-        saveHouseholdConfig({
-          role: 'viewer',
-          workerUrl: workerUrl,
-          viewerToken: viewerToken
-        });
+        if (!ok) return putBack();
         rememberViewerSnapshotId(snapshotId);
         return true;
       });
