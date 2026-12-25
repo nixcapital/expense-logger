@@ -2,16 +2,17 @@
  * Bank sync on app open (Plaid E, #51): runs after boot only when paired and online, is
  * throttled, opens the normal import review when rows come back, and stays quiet (no toast,
  * no ack) when nothing is new, on failure, or on discard. Mock Worker; fake data.
- * Run: node scripts/sync-open-test.mjs   (EL_ROOT if the repo is not at /workspace)
+ * Run: node scripts/sync-open-test.mjs
  */
 import { chromium } from 'playwright';
 import { createServer } from 'http';
 import { readFileSync, existsSync } from 'fs';
-import { join, extname } from 'path';
+import { join, extname, dirname, resolve } from 'path';
+import { fileURLToPath } from 'url';
 import assert from 'assert';
 
 const PORT = 8946;
-const ROOT = process.env.EL_ROOT || '/workspace';
+const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKER = 'https://sync.example.test';
 const TOKEN = '34'.repeat(32);
 const SYNC_KEY = 'expenseLogger.sync.v1';
