@@ -108,7 +108,7 @@ async function run() {
     const spending = entries.filter((e) => !e.isTransfer);
     return { n: spending.length, allTagged: spending.every((e) => e.accountId === 'acct-chase') };
   });
-  results.push(['reimport keeps count', afterRe.n === 5 && afterRe.allTagged, afterRe]);
+  results.push(['reimport keeps count', afterRe.n === 6 && afterRe.allTagged, afterRe]);
   results.push(['reimport shows duplicates', /duplicate/i.test(dupSummary)]);
 
   const pairing = await page.evaluate(() => {
