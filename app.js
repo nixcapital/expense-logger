@@ -223,6 +223,19 @@
       });
     });
   }
+  // Swap every stored photo in one transaction: all of it happens, or none.
+  function idbReplaceAll(records) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE, 'readwrite');
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = tx.onabort = function () { reject(tx.error); };
+        var store = tx.objectStore(STORE);
+        store.clear();
+        records.forEach(function (rec) { if (rec && rec.id) store.put(rec); });
+      });
+    });
+  }
   function idbClear() {
     return openDB().then(function (db) {
       return new Promise(function (resolve, reject) {
@@ -1831,7 +1844,7 @@
 
   function showRestoreUndoToast() {
     if (undoTimer) clearTimeout(undoTimer);
-    pendingDelete = null;
+    finishPendingDelete();
     $undoText.textContent = 'Restored from backup — Undo';
     $undoToast.classList.add('show');
     undoTimer = setTimeout(function () {
@@ -2901,10 +2914,16 @@
     for (var i = 0; i < entries.length; i++) if (entries[i].id === id) { idx = i; break; }
     if (idx === -1) return;
     var entry = entries[idx];
-    entries.splice(idx, 1);
-    saveEntries();
+    var prevEntries = entries;
+    entries = entries.filter(function (e) { return e !== entry; });
+    if (!saveEntries()) {
+      entries = prevEntries;
+      toast(saveFailedMessage(STORAGE_KEY));
+      return;
+    }
     renderAll();
 
+    finishPendingDelete();
     pendingDelete = entry;
     pendingRestoreUndo = null;
     if (undoTimer) clearTimeout(undoTimer);
@@ -2913,13 +2932,20 @@
     $undoToast.classList.add('show');
     undoTimer = setTimeout(function () {
       $undoToast.classList.remove('show');
-      pendingDelete = null;
+      finishPendingDelete();
     }, 9000);
+  }
+  // Undo is over: drop the deleted expense's photo, unless the expense is back.
+  function finishPendingDelete() {
+    var gone = pendingDelete;
+    pendingDelete = null;
+    if (!gone || !gone.hasReceipt || entries.some(function (e) { return e.id === gone.id; })) return;
+    idbDelete('receipt:' + gone.id).catch(function () {});
   }
   function hideUndo() {
     $undoToast.classList.remove('show');
     if (undoTimer) clearTimeout(undoTimer);
-    pendingDelete = null;
+    finishPendingDelete();
     pendingRestoreUndo = null;
   }
   if ($undoBtn) $undoBtn.addEventListener('click', function () {
@@ -2929,14 +2955,7 @@
         return;
       }
       reloadAllStateFromStorage();
-      var receiptList = pendingRestoreUndo.receipts || [];
-      idbClear().then(function () {
-        var chain = Promise.resolve();
-        receiptList.forEach(function (r) {
-          if (r && r.id) chain = chain.then(function () { return idbPut(r); });
-        });
-        return chain;
-      }).then(function () {
+      idbReplaceAll(pendingRestoreUndo.receipts || []).then(function () {
         buildCategoryButtons();
         rebuildFilterDropdowns();
         renderAll();
@@ -2950,7 +2969,7 @@
         renderBackupReminder();
         toast('Previous data restored');
       }).catch(function () {
-        toast('Undo partially failed');
+        toast('Undo brought back your data, but not every receipt photo');
       });
       pendingRestoreUndo = null;
       hideUndo();
@@ -7647,14 +7666,21 @@
     shareOrDownload(blob, filename, 'text/csv');
   }
 
+  // Photos by expense id, leaving out photos whose expense no longer exists.
+  function receiptMapForEntries(receipts) {
+    var ids = {};
+    entries.forEach(function (e) { ids['receipt:' + e.id] = true; });
+    var map = {};
+    receipts.forEach(function (r) {
+      // If the expenses could not be read, keep every photo.
+      if (r && r.id && r.id.indexOf('receipt:') === 0 && (ids[r.id] || storageGuard.entries)) map[r.id.slice(8)] = r.dataURL;
+    });
+    return map;
+  }
+
   function exportJSON() {
     idbAll().then(function (receipts) {
-      var receiptMap = {};
-      receipts.forEach(function (r) {
-        if (r && r.id && r.id.indexOf('receipt:') === 0) {
-          receiptMap[r.id.slice(8)] = r.dataURL;
-        }
-      });
+      var receiptMap = receiptMapForEntries(receipts);
       var data = {
         version: APP_VERSION,
         exported: new Date().toISOString(),
