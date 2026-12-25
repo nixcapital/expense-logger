@@ -3038,7 +3038,8 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
   gap: 12px;
   width: 100%;
   box-sizing: border-box;
-  border: none;
+  border: 0 solid var(--sep);
+  border-bottom-width: 1px;
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -3046,7 +3047,6 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
   color: inherit;
   padding: 12px var(--sp-4);
   margin: 0;
-  border-top: 1px solid var(--sep);
 }
 #chaseBalanceSheet {
   isolation: isolate;
@@ -3069,7 +3069,7 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
 .settings-account-owed {
   text-align: right;
   flex-shrink: 0;
-  min-width: 88px;
+  margin-left: auto;
 }
 .settings-account-owed-amt {
   font-size: 17px;
@@ -3084,7 +3084,7 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
   display: block;
 }
 .settings-account-row-btn .chevron {
-  margin-left: 6px;
+  margin-left: 0;
   color: var(--text-dim);
   font-size: 18px;
 }
