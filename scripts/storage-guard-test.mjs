@@ -5,11 +5,12 @@
 import { chromium } from 'playwright';
 import { createServer } from 'http';
 import { readFileSync, existsSync } from 'fs';
-import { join, extname } from 'path';
+import { join, extname, dirname, resolve } from 'path';
+import { fileURLToPath } from 'url';
 import assert from 'assert';
 
 const PORT = 8882;
-const ROOT = '/workspace';
+const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ENTRIES_KEY = 'expenseLogger.entries.v1';
 const CATS_KEY = 'expenseLogger.categories.v1';
 const ACCOUNTS_KEY = 'expenseLogger.accounts.v1';

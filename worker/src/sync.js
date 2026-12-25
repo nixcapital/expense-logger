@@ -28,27 +28,38 @@ function indexOfId(list, id) {
   return -1;
 }
 
+function dropId(list, id) {
+  var i = indexOfId(list, id);
+  if (i >= 0) list.splice(i, 1);
+}
+
+function upsert(list, t) {
+  var i = indexOfId(list, t.transaction_id);
+  if (i >= 0) list[i] = t; else list.push(t);
+}
+
 // Fold a fresh delta into the unacknowledged payload, in Plaid's order.
+// The phone may have saved the stored rows even though its ack never arrived. So a later change
+// to one of them is sent as `modified` (the app imports it as new if it never had the row), and
+// a removal is always sent (the app ignores ids it never had).
 export function mergePayload(state, delta) {
   var out = { added: state.added.slice(), modified: state.modified.slice(), removed: state.removed.slice() };
-  delta.added.forEach(function (t) {
-    var ri = indexOfId(out.removed, t.transaction_id);
-    if (ri >= 0) out.removed.splice(ri, 1);
-    var i = indexOfId(out.added, t.transaction_id);
-    if (i >= 0) out.added[i] = t; else out.added.push(t);
-  });
-  delta.modified.forEach(function (t) {
-    var ia = indexOfId(out.added, t.transaction_id);
-    if (ia >= 0) { out.added[ia] = t; return; }
-    var im = indexOfId(out.modified, t.transaction_id);
-    if (im >= 0) out.modified[im] = t; else out.modified.push(t);
+  var maybeOnPhone = {};
+  state.added.concat(state.modified, state.removed).forEach(function (t) { maybeOnPhone[t.transaction_id] = true; });
+  delta.added.concat(delta.modified).forEach(function (t, n) {
+    var id = t.transaction_id;
+    dropId(out.removed, id);
+    var isNew = !maybeOnPhone[id] && (n < delta.added.length || indexOfId(out.added, id) >= 0);
+    if (isNew) { upsert(out.added, t); return; }
+    dropId(out.added, id);
+    upsert(out.modified, t);
   });
   delta.removed.forEach(function (r) {
     var id = r.transaction_id;
-    var ia = indexOfId(out.added, id);
-    if (ia >= 0) { out.added.splice(ia, 1); return; } // phone never saw it
-    var im = indexOfId(out.modified, id);
-    if (im >= 0) out.modified.splice(im, 1);
+    var neverSent = !maybeOnPhone[id] && indexOfId(out.added, id) >= 0;
+    dropId(out.added, id);
+    dropId(out.modified, id);
+    if (neverSent) return;
     if (indexOfId(out.removed, id) < 0) out.removed.push({ transaction_id: id, account_id: r.account_id });
   });
   return out;
