@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.14.0';
+  var APP_VERSION = '2.15.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -1715,9 +1715,8 @@
   }
 
   function storageStatusLabel() {
-    if (storagePersistStatus === 'protected') return 'Storage: protected';
-    if (storagePersistStatus === 'volatile') return 'Storage: may be cleared by iOS';
-    return 'Storage: standard';
+    if (storagePersistStatus === 'protected') return 'This phone keeps the app\u2019s data for you. A backup still protects you if the phone is lost.';
+    return 'If the app goes unused for a while, the phone may clear its data. Keep a recent backup.';
   }
 
   function renderDataMetaLines() {
@@ -1726,11 +1725,10 @@
     var meta = loadMetaObj();
     if (meta.lastBackupAt) {
       var d = new Date(meta.lastBackupAt);
-      $lastBackupLine.hidden = false;
-      $lastBackupLine.textContent = 'Last backup: ' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      $lastBackupLine.textContent = 'Last ' + d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear()
+        ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
     } else {
-      $lastBackupLine.hidden = true;
-      $lastBackupLine.textContent = '';
+      $lastBackupLine.textContent = 'Never';
     }
   }
 
@@ -7811,6 +7809,10 @@
     if ($bankSyncPairForm) $bankSyncPairForm.hidden = !!s;
     if ($bankSyncDisconnectBtn) $bankSyncDisconnectBtn.hidden = !s;
     if ($('bankSyncPaired')) $('bankSyncPaired').hidden = !s;
+    var onMain = !!s && !isViewMode();
+    if ($('bankSyncNowBtn')) $('bankSyncNowBtn').hidden = !onMain;
+    if ($('settingsSyncGroup')) $('settingsSyncGroup').hidden = !onMain;
+    renderSettingsValues();
   }
 
   function pairBankSync() {
@@ -8603,11 +8605,56 @@
     hide('clearAllBtn');
     hide('addCategoryBtn');
     hide('bankSyncCard');
+    ['settingsSyncGroup', 'settingsDataGroup', 'settingsLinkBank', 'settingsLinkHousehold'].forEach(hide);
     hide('householdWriterGroup');
     hide('householdRestoreBtn');
     if ($householdViewerGroup) $householdViewerGroup.hidden = false;
     var addTab = document.querySelector('.tab-btn-add');
     if (addTab) addTab.hidden = true;
+  }
+
+  // ---------- Settings pages ----------
+  var settingsPage = '';
+  var settingsScrollY = 0;
+
+  /** The state shown at the right of each Settings row. */
+  function renderSettingsValues() {
+    var set = function (id, text) { var el = $(id + 'Value'); if (el) el.textContent = text; };
+    var active = recurringItems.filter(function (r) { return !r.paused; }).length;
+    var s = loadSyncState();
+    set('settingsLinkCategories', String(categories.length));
+    set('settingsLinkRecurring', recurringItems.length ? active + (active < recurringItems.length ? ' of ' + recurringItems.length + ' on' : '') : 'None');
+    set('settingsLinkRules', importRules.length ? String(importRules.length) : 'None');
+    set('settingsLinkBank', !s ? 'Off' : (s.needsReconnect || []).length ? 'Reconnect' : 'On');
+    set('settingsLinkHousehold', loadHouseholdConfig().role ? 'On' : 'Off');
+  }
+
+  /** Show one Settings page, or the main list when name is empty. */
+  function showSettingsPage(name) {
+    var tab = $('tab-settings');
+    if (!tab) return;
+    var target = null;
+    Array.prototype.forEach.call(tab.querySelectorAll('.settings-page'), function (el) {
+      var on = !!name && el.dataset.settingsPage === name;
+      el.hidden = !on;
+      if (on) target = el;
+    });
+    if (target && !settingsPage) settingsScrollY = window.scrollY;
+    settingsPage = target ? name : '';
+    $('settingsMain').hidden = !!target;
+    tab.querySelector('.screen-header-wrap').hidden = !!target;
+    renderSettingsValues();
+    renderDataMetaLines();
+    window.scrollTo(0, target ? 0 : settingsScrollY);
+    if (target) target.querySelector('.forecast-nav-title').focus({ preventScroll: true });
+  }
+
+  if ($('tab-settings')) {
+    $('tab-settings').addEventListener('click', function (ev) {
+      var open = ev.target.closest('[data-settings-open]');
+      if (open) showSettingsPage(open.dataset.settingsOpen);
+      else if (ev.target.closest('[data-settings-back]')) showSettingsPage('');
+    });
   }
 
   function renderHouseholdSettings() {
@@ -10565,6 +10612,8 @@
       renderBackupReminder();
       publishAgentBrief();
       renderHouseholdSettings();
+      settingsScrollY = 0;
+      showSettingsPage('');
       $versionLine.textContent = 'Version ' + APP_VERSION;
     }
     window.scrollTo(0, 0);

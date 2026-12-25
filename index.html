@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.14.0">
-<link rel="stylesheet" href="icon-animations.css?v=2.14.0">
+<link rel="stylesheet" href="styles.css?v=2.15.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.15.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -359,46 +359,16 @@
     <p class="screen-title-compact">Settings</p>
   </div>
 
+  <div id="settingsMain">
   <div class="inset-group">
     <h3 class="group-label">Accounts</h3>
     <div class="inset-card" id="settingsAccountsList"></div>
     <p class="hint inset-hint" id="settingsAccountsFoot" hidden>Balance owed is what you owe on your card. Purchases raise it; a payment from Checking lowers it, and the payment isn&rsquo;t spending.</p>
   </div>
-
-  <div class="inset-group">
-    <h3 class="group-label">Data</h3>
+  <div class="inset-group" id="settingsSyncGroup" hidden>
     <div class="inset-card">
-      <div class="backup-nudge settings-nudge" id="backupReminderLine" hidden>
-        <span class="backup-nudge-text" data-backup-nudge-text>Last backup 34 days ago</span>
-        <button type="button" class="backup-nudge-dismiss" id="backupNudgeDismiss" aria-label="Dismiss">✕</button>
-      </div>
-      <p class="hint inset-hint data-meta-hint" id="storageStatusLine">Storage: standard</p>
-      <p class="hint inset-hint data-meta-hint" id="lastBackupLine" hidden></p>
-      <button class="settings-row-btn" id="backupDataBtn" type="button">Back up everything, with photos <span class="chevron">›</span></button>
-      <label class="settings-row-btn" id="restoreBackupLabel" for="backupFileInput">Restore from backup <span class="chevron">›</span></label>
-      <input type="file" id="backupFileInput" class="backup-file-input" accept=".json,application/json">
-      <button class="settings-row-btn" id="exportBtn" type="button">Export CSV <span class="chevron">›</span></button>
-      <button class="settings-row-btn" id="exportJsonBtn" type="button">Export expenses as JSON <span class="chevron">›</span></button>
-      <button class="settings-row-btn" id="importJsonBtn" type="button">Import expenses from JSON <span class="chevron">›</span></button>
-      <button class="settings-row-btn" id="importCsvBtn" type="button">Import CSV / Excel <span class="chevron">›</span></button>
-      <input type="file" id="jsonFileInput" accept=".json,application/json" hidden>
-      <input type="file" id="importFileInput" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
-      <label class="settings-row check-settings">
-        <span>Count card bill payments as spending</span>
-        <input type="checkbox" id="countCardPayments" class="ios-switch">
-      </label>
-    </div>
-  </div>
-
-  <div class="inset-group" id="householdWriterGroup">
-    <h3 class="group-label">Household</h3>
-    <div class="inset-card">
-      <button class="settings-row-btn" id="householdJoinOpenBtn" type="button" hidden>Join household <span class="chevron">›</span></button>
-      <div class="bank-sync-form" id="householdWriterForm">
-        <input type="password" id="householdPassInput" autocomplete="off" aria-label="Household passphrase">
-        <button class="settings-row-btn" id="householdPassSaveBtn" type="button">Save passphrase <span class="chevron">›</span></button>
-      </div>
-      <button class="settings-row-btn" id="householdRestoreBtn" type="button">Restore from household copy <span class="chevron">›</span></button>
+      <div id="bankSyncReconnect" class="bank-sync-reconnect" hidden></div>
+      <button class="settings-row-btn" id="bankSyncNowBtn" type="button" hidden>Sync bank now <span class="chevron">›</span></button>
     </div>
   </div>
 
@@ -409,13 +379,195 @@
     </div>
   </div>
 
+  <div class="inset-group">
+    <h3 class="group-label">Spending</h3>
+    <div class="inset-card">
+      <button type="button" class="settings-row-btn" id="settingsLinkCategories" data-settings-open="categories"><span>Categories and budgets</span><span class="settings-value" id="settingsLinkCategoriesValue"></span><span class="chevron" aria-hidden="true">›</span></button>
+      <button type="button" class="settings-row-btn" id="settingsLinkRecurring" data-settings-open="recurring"><span>Recurring</span><span class="settings-value" id="settingsLinkRecurringValue"></span><span class="chevron" aria-hidden="true">›</span></button>
+      <button type="button" class="settings-row-btn" id="settingsLinkRules" data-settings-open="rules"><span>Import rules</span><span class="settings-value" id="settingsLinkRulesValue"></span><span class="chevron" aria-hidden="true">›</span></button>
+    </div>
+  </div>
+
+  <div class="inset-group" id="settingsDataGroup">
+    <h3 class="group-label">Your data</h3>
+    <div class="inset-card">
+      <div class="backup-nudge settings-nudge" id="backupReminderLine" hidden>
+        <span class="backup-nudge-text" data-backup-nudge-text>Last backup 34 days ago</span>
+        <button type="button" class="backup-nudge-dismiss" id="backupNudgeDismiss" aria-label="Dismiss">✕</button>
+      </div>
+      <button class="settings-row-btn" id="importCsvBtn" type="button">Import CSV or Excel <span class="chevron">›</span></button>
+      <button class="settings-row-btn" id="backupDataBtn" type="button"><span>Back up, with photos</span><span class="settings-value" id="lastBackupLine"></span><span class="chevron" aria-hidden="true">›</span></button>
+      <button type="button" class="settings-row-btn" id="settingsLinkData" data-settings-open="data"><span>Restore, export, clear</span><span class="chevron" aria-hidden="true">›</span></button>
+    </div>
+  </div>
+
+  <div class="inset-group">
+    <h3 class="group-label">Connections</h3>
+    <div class="inset-card">
+      <button type="button" class="settings-row-btn" id="settingsLinkBank" data-settings-open="bank"><span>Bank sync</span><span class="settings-value" id="settingsLinkBankValue"></span><span class="chevron" aria-hidden="true">›</span></button>
+      <button type="button" class="settings-row-btn" id="settingsLinkHousehold" data-settings-open="household"><span>Household</span><span class="settings-value" id="settingsLinkHouseholdValue"></span><span class="chevron" aria-hidden="true">›</span></button>
+      <button type="button" class="settings-row-btn" id="settingsLinkBrief" data-settings-open="brief"><span>Agent brief</span><span class="chevron" aria-hidden="true">›</span></button>
+    </div>
+  </div>
+  <p class="version" id="versionLine"></p>
+  </div>
+
+  <div class="settings-page" data-settings-page="categories" hidden>
+    <div class="forecast-nav settings-nav">
+      <div class="forecast-nav-row">
+        <button type="button" class="link-btn forecast-back-btn" data-settings-back>
+          <svg class="forecast-back-chev" width="11" height="18" viewBox="0 0 11 18" fill="none" aria-hidden="true"><path d="M9.5 2L2.5 9l7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Settings</span>
+        </button>
+        <h2 class="forecast-nav-title" tabindex="-1">Categories and budgets</h2>
+      </div>
+    </div>
+  <div class="inset-group">
+    <h3 class="group-label">Categories</h3>
+    <div class="inset-card" id="categoryList"></div>
+    <button class="link-btn group-action" id="addCategoryBtn" type="button">+ Add category</button>
+  </div>
+  <div class="inset-group">
+    <h3 class="group-label">Budgets</h3>
+    <div class="inset-card" id="budgetSettings"></div>
+  </div>
+  </div>
+
+  <div class="settings-page" data-settings-page="recurring" hidden>
+    <div class="forecast-nav settings-nav">
+      <div class="forecast-nav-row">
+        <button type="button" class="link-btn forecast-back-btn" data-settings-back>
+          <svg class="forecast-back-chev" width="11" height="18" viewBox="0 0 11 18" fill="none" aria-hidden="true"><path d="M9.5 2L2.5 9l7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Settings</span>
+        </button>
+        <h2 class="forecast-nav-title" tabindex="-1">Recurring</h2>
+      </div>
+    </div>
+  <div class="inset-group">
+    <div class="inset-card" id="recurringList"></div>
+  </div>
+  </div>
+
+  <div class="settings-page" data-settings-page="rules" hidden>
+    <div class="forecast-nav settings-nav">
+      <div class="forecast-nav-row">
+        <button type="button" class="link-btn forecast-back-btn" data-settings-back>
+          <svg class="forecast-back-chev" width="11" height="18" viewBox="0 0 11 18" fill="none" aria-hidden="true"><path d="M9.5 2L2.5 9l7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Settings</span>
+        </button>
+        <h2 class="forecast-nav-title" tabindex="-1">Import rules</h2>
+      </div>
+    </div>
+  <div class="inset-group">
+    <div class="inset-card" id="importRulesList"></div>
+  </div>
+  <div class="inset-group">
+    <div class="inset-card">
+      <label class="settings-row check-settings">
+        <span>Count card bill payments as spending</span>
+        <input type="checkbox" id="countCardPayments" class="ios-switch">
+      </label>
+    </div>
+  </div>
+  </div>
+
+  <div class="settings-page" data-settings-page="data" hidden>
+    <div class="forecast-nav settings-nav">
+      <div class="forecast-nav-row">
+        <button type="button" class="link-btn forecast-back-btn" data-settings-back>
+          <svg class="forecast-back-chev" width="11" height="18" viewBox="0 0 11 18" fill="none" aria-hidden="true"><path d="M9.5 2L2.5 9l7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Settings</span>
+        </button>
+        <h2 class="forecast-nav-title" tabindex="-1">Restore, export, clear</h2>
+      </div>
+    </div>
+  <div class="inset-group">
+    <div class="inset-card">
+      <label class="settings-row-btn" id="restoreBackupLabel" for="backupFileInput">Restore from backup <span class="chevron">›</span></label>
+      <input type="file" id="backupFileInput" class="backup-file-input" accept=".json,application/json">
+      <button class="settings-row-btn" id="exportBtn" type="button">Export CSV <span class="chevron">›</span></button>
+      <button class="settings-row-btn" id="exportJsonBtn" type="button">Export expenses as JSON <span class="chevron">›</span></button>
+      <button class="settings-row-btn" id="importJsonBtn" type="button">Import expenses from JSON <span class="chevron">›</span></button>
+      <input type="file" id="jsonFileInput" accept=".json,application/json" hidden>
+      <input type="file" id="importFileInput" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    </div>
+    <p class="hint inset-hint settings-page-hint" id="storageStatusLine"></p>
+  </div>
+  <div class="inset-group danger-group">
+    <div class="inset-card">
+      <button class="settings-row-btn danger-text" id="clearAllBtn" type="button">Clear all data</button>
+    </div>
+  </div>
+  </div>
+
+  <div class="settings-page" data-settings-page="bank" hidden>
+    <div class="forecast-nav settings-nav">
+      <div class="forecast-nav-row">
+        <button type="button" class="link-btn forecast-back-btn" data-settings-back>
+          <svg class="forecast-back-chev" width="11" height="18" viewBox="0 0 11 18" fill="none" aria-hidden="true"><path d="M9.5 2L2.5 9l7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Settings</span>
+        </button>
+        <h2 class="forecast-nav-title" tabindex="-1">Bank sync</h2>
+      </div>
+    </div>
+  <div class="inset-group">
+    <div class="inset-card" id="bankSyncCard">
+      <p class="hint inset-hint data-meta-hint" id="bankSyncStatus">Not paired</p>
+      <div class="bank-sync-form" id="bankSyncPairForm">
+        <input type="url" id="bankSyncUrl" placeholder="Worker URL (https://&hellip;)" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Worker URL">
+        <input type="password" id="bankSyncCode" placeholder="Setup code" autocomplete="off" aria-label="Setup code">
+        <button class="settings-row-btn" id="bankSyncPairBtn" type="button">Pair this phone <span class="chevron">›</span></button>
+      </div>
+      <div id="bankSyncPaired" hidden>
+        <label class="settings-row"><span>Checking rows from</span><input type="date" id="bankSyncCutoverChecking" class="bank-sync-date"></label>
+        <label class="settings-row"><span>Chase card rows from</span><input type="date" id="bankSyncCutoverChase" class="bank-sync-date"></label>
+      </div>
+      <a class="settings-row-btn" id="bankSyncLinkBtn" href="link.html" target="_blank" rel="noopener">Link a bank (opens Safari) <span class="chevron">›</span></a>
+      <button class="settings-row-btn danger-text" id="bankSyncDisconnectBtn" type="button" hidden>Disconnect this phone</button>
+    </div>
+    <p class="hint inset-hint">The setup code is sent once to pair and is not kept on this phone. Backups never include the pairing. Synced rows always open in import review first.</p>
+  </div>
+  </div>
+
+  <div class="settings-page" data-settings-page="household" hidden>
+    <div class="forecast-nav settings-nav">
+      <div class="forecast-nav-row">
+        <button type="button" class="link-btn forecast-back-btn" data-settings-back>
+          <svg class="forecast-back-chev" width="11" height="18" viewBox="0 0 11 18" fill="none" aria-hidden="true"><path d="M9.5 2L2.5 9l7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Settings</span>
+        </button>
+        <h2 class="forecast-nav-title" tabindex="-1">Household</h2>
+      </div>
+    </div>
+  <div class="inset-group" id="householdWriterGroup">
+    <div class="inset-card">
+      <button class="settings-row-btn" id="householdJoinOpenBtn" type="button" hidden>Join household <span class="chevron">›</span></button>
+      <div class="bank-sync-form" id="householdWriterForm">
+        <input type="password" id="householdPassInput" autocomplete="off" aria-label="Household passphrase">
+        <button class="settings-row-btn" id="householdPassSaveBtn" type="button">Save passphrase <span class="chevron">›</span></button>
+      </div>
+      <button class="settings-row-btn" id="householdRestoreBtn" type="button">Restore from household copy <span class="chevron">›</span></button>
+    </div>
+  </div>
+  </div>
+
+  <div class="settings-page" data-settings-page="brief" hidden>
+    <div class="forecast-nav settings-nav">
+      <div class="forecast-nav-row">
+        <button type="button" class="link-btn forecast-back-btn" data-settings-back>
+          <svg class="forecast-back-chev" width="11" height="18" viewBox="0 0 11 18" fill="none" aria-hidden="true"><path d="M9.5 2L2.5 9l7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Settings</span>
+        </button>
+        <h2 class="forecast-nav-title" tabindex="-1">Agent brief</h2>
+      </div>
+    </div>
   <div class="inset-group" id="agentBriefGroup">
-    <h3 class="group-label">Agent brief</h3>
+    <h3 class="group-label">What it includes</h3>
     <div class="inset-card agent-brief-card">
       <div class="agent-brief-level">
         <div class="seg-control" role="group" aria-label="Level" id="agentBriefLevel">
-          <button type="button" class="seg-btn is-active" id="agentBriefL0" data-brief-level="L0" aria-pressed="true">L0</button>
-          <button type="button" class="seg-btn" id="agentBriefL1" data-brief-level="L1" aria-pressed="false">L1</button>
+          <button type="button" class="seg-btn is-active" id="agentBriefL0" data-brief-level="L0" aria-pressed="true">Totals only</button>
+          <button type="button" class="seg-btn" id="agentBriefL1" data-brief-level="L1" aria-pressed="false">With bills and shops</button>
         </div>
       </div>
       <div class="agent-brief-actions">
@@ -428,56 +580,7 @@
       </details>
     </div>
   </div>
-
-  <div class="inset-group">
-    <h3 class="group-label">Bank sync</h3>
-    <div class="inset-card" id="bankSyncCard">
-      <p class="hint inset-hint data-meta-hint" id="bankSyncStatus">Not paired</p>
-      <div class="bank-sync-form" id="bankSyncPairForm">
-        <input type="url" id="bankSyncUrl" placeholder="Worker URL (https://&hellip;)" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Worker URL">
-        <input type="password" id="bankSyncCode" placeholder="Setup code" autocomplete="off" aria-label="Setup code">
-        <button class="settings-row-btn" id="bankSyncPairBtn" type="button">Pair this phone <span class="chevron">›</span></button>
-      </div>
-      <div id="bankSyncReconnect" class="bank-sync-reconnect" hidden></div>
-      <div id="bankSyncPaired" hidden>
-        <button class="settings-row-btn" id="bankSyncNowBtn" type="button">Sync bank now <span class="chevron">›</span></button>
-        <label class="settings-row"><span>Checking rows from</span><input type="date" id="bankSyncCutoverChecking" class="bank-sync-date"></label>
-        <label class="settings-row"><span>Chase card rows from</span><input type="date" id="bankSyncCutoverChase" class="bank-sync-date"></label>
-      </div>
-      <a class="settings-row-btn" id="bankSyncLinkBtn" href="link.html" target="_blank" rel="noopener">Link a bank (opens Safari) <span class="chevron">›</span></a>
-      <button class="settings-row-btn danger-text" id="bankSyncDisconnectBtn" type="button" hidden>Disconnect this phone</button>
-    </div>
-    <p class="hint inset-hint">The setup code is sent once to pair and is not kept on this phone. Backups never include the pairing. Synced rows always open in import review first.</p>
   </div>
-
-  <div class="inset-group">
-    <h3 class="group-label">Categories</h3>
-    <div class="inset-card" id="categoryList"></div>
-    <button class="link-btn group-action" id="addCategoryBtn" type="button">+ Add category</button>
-  </div>
-
-  <div class="inset-group">
-    <h3 class="group-label">Budgets</h3>
-    <div class="inset-card" id="budgetSettings"></div>
-  </div>
-
-  <div class="inset-group">
-    <h3 class="group-label">Import rules</h3>
-    <div class="inset-card" id="importRulesList"></div>
-  </div>
-
-  <div class="inset-group">
-    <h3 class="group-label">Recurring</h3>
-    <div class="inset-card" id="recurringList"></div>
-  </div>
-
-  <div class="inset-group danger-group">
-    <div class="inset-card">
-      <button class="settings-row-btn danger-text" id="clearAllBtn" type="button">Clear All Data</button>
-    </div>
-  </div>
-
-  <p class="version" id="versionLine"></p>
 </section>
 
 <section id="tab-add" hidden aria-hidden="true"></section>
@@ -1091,12 +1194,12 @@
     </div>
   </div>
 </div>
-<script src="icon-system.js?v=2.14.0"></script>
-<script src="forecast.js?v=2.14.0"></script>
-<script src="wrapped.js?v=2.14.0"></script>
-<script src="brief.js?v=2.14.0"></script>
-<script src="household-crypto.js?v=2.14.0"></script>
-<script src="app.js?v=2.14.0"></script>
+<script src="icon-system.js?v=2.15.0"></script>
+<script src="forecast.js?v=2.15.0"></script>
+<script src="wrapped.js?v=2.15.0"></script>
+<script src="brief.js?v=2.15.0"></script>
+<script src="household-crypto.js?v=2.15.0"></script>
+<script src="app.js?v=2.15.0"></script>
 <script>
 (function () {
   'use strict';

@@ -1,4 +1,4 @@
-/* Expense Logger 2.14.0 — dark-first, iOS-style */
+/* Expense Logger 2.15.0 — dark-first, iOS-style */
 
 :root {
   --bg: #0B0C10;
@@ -1820,6 +1820,15 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
   cursor: pointer;
 }
 .settings-row:last-child, .settings-row-btn:last-child { border-bottom: none; }
+.settings-row-btn { gap: var(--sp-2); }
+.settings-row-btn.danger-text { color: var(--danger); }
+.settings-row-btn > .chevron { margin-left: auto; }
+.settings-value { margin-left: auto; color: var(--text-dim); font-size: 15px; }
+.settings-value + .chevron { margin-left: 0; }
+.settings-nav { margin-bottom: var(--sp-4); }
+.settings-nav .forecast-nav-title { outline: none; white-space: nowrap; }
+.settings-page > .inset-group .inset-hint { padding: var(--sp-2) var(--sp-4) 0; }
+.settings-page > .inset-group .inset-card > .inset-hint { padding: var(--sp-3) var(--sp-4) var(--sp-2); }
 .inset-hint { padding: 0 var(--sp-4) var(--sp-3); margin: 0; }
 .check-settings { gap: var(--sp-3); }
 .bank-sync-form { display: grid; gap: var(--sp-2); padding: 0 var(--sp-4); }

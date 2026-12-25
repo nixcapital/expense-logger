@@ -178,7 +178,7 @@ async function run() {
   await page.locator('.import-row').filter({ hasText: 'VENMO' }).locator('.import-row-hit').click();
   await page.locator('.import-row').filter({ hasText: 'VENMO' }).locator('.import-cat-chip[data-cat="dining"]').click();
   await confirmImport(page);
-  const rulesListText = await page.locator('#importRulesList').innerText();
+  const rulesListText = await page.locator('#importRulesList').textContent();
   results.push(['import rules list refreshes', !/No import rules yet/i.test(rulesListText)]);
   let entries = await page.evaluate(() => JSON.parse(localStorage.getItem('expenseLogger.entries.v1')));
   const venmo = entries.some((e) => (e.note || '').toUpperCase().indexOf('VENMO') !== -1);
