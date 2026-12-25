@@ -19,6 +19,7 @@ Tests (Node 22+): `node worker/test/worker-auth-test.mjs` and `node worker/test/
 ## App side
 
 - Settings → Bank sync pairs the phone (`POST /pair`) and stores `{workerUrl, deviceToken, pairedAt}` in `expenseLogger.sync.v1`. That key is device-only: it is never in a backup or export, and restore or Undo leave it in place (so a restore does not unpair; Disconnect does).
+- By default a sync saves itself: new rows, balances and bank corrections are applied, and the review opens only for an account's first rows, possible repeats, removed rows, and changes to an edited entry. `autoAdd: false` in `expenseLogger.sync.v1` (the switch in Bank sync) brings back a review every time.
 - `link.html` runs Plaid Link in Safari (and is the OAuth redirect page). The service worker never caches or intercepts it.
 
 ## API contract (what the app calls)

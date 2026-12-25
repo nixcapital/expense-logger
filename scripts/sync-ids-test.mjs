@@ -60,7 +60,7 @@ async function run() {
     await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'load' });
     await page.evaluate(({ worker, token, list }) => {
       localStorage.clear();
-      localStorage.setItem('expenseLogger.sync.v1', JSON.stringify({ workerUrl: worker, deviceToken: token, pairedAt: new Date().toISOString(),
+      localStorage.setItem('expenseLogger.sync.v1', JSON.stringify({ workerUrl: worker, deviceToken: token, pairedAt: new Date().toISOString(), autoAdd: false,
         lastAutoSyncAt: new Date().toISOString() }));
       localStorage.setItem('expenseLogger.entries.v1', JSON.stringify(list || []));
     }, { worker: WORKER, token: TOKEN, list: entries });
