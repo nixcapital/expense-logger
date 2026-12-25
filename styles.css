@@ -3506,6 +3506,8 @@ a.settings-row-btn { text-decoration: none; }
 .import-filter-chip.is-active { background: var(--text); color: var(--bg); }
 .import-filter-count { font-variant-numeric: tabular-nums; margin-left: 4px; }
 .import-row--compact { padding: 0; overflow: hidden; }
+.import-row--skipped { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
+.import-row--skipped .import-row-merchant { color: var(--text-secondary); }
 .import-row-hit {
   display: flex;
   align-items: center;

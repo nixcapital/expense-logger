@@ -6452,8 +6452,9 @@
   }
 
   function importFilterCounts(rows) {
-    var c = { review: 0, transfers: 0, income: 0, all: 0 };
+    var c = { review: 0, transfers: 0, income: 0, all: 0, skipped: 0 };
     rows.forEach(function (r) {
+      if (importRowWasSkipped(r)) { c.skipped++; return; }
       if (importRowIsBankChange(r)) { c.all++; c.review++; return; }
       if (r.status !== 'import' && r.status !== 'transfer') return;
       c.all++;
@@ -6464,7 +6465,21 @@
     return c;
   }
 
+  function importRowWasSkipped(r) {
+    return r.status === 'pending' || r.status === 'credit' || r.status === 'unreadable';
+  }
+
+  // Read-only: what the file said and why it isn't imported.
+  function skippedRowHTML(r) {
+    var text = r.note || (r.raw || []).filter(Boolean).join(' \u00B7 ') || '(no description)';
+    return '<div class="import-row import-row--compact import-row--skipped"><div class="import-row-main">'
+      + '<span class="import-row-merchant">' + escHtml(text) + '</span>'
+      + '<span class="import-row-meta">' + escHtml(r.reason || 'Skipped') + '</span></div>'
+      + (r.amount > 0 ? '<span class="import-row-amt">' + fmtMoneyDisplay(r.amount) + '</span>' : '') + '</div>';
+  }
+
   function importRowPassesFilter(r) {
+    if (importReviewFilter === 'skipped') return importRowWasSkipped(r);
     if (importRowIsBankChange(r)) return importReviewFilter === 'review' || importReviewFilter === 'all';
     if (r.status !== 'import' && r.status !== 'transfer') return false;
     if (importReviewFilter === 'all') return true;
@@ -6607,6 +6622,7 @@
       tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'transfers' ? ' is-active' : '') + '" data-filter="transfers">Transfers <span class="import-filter-count">' + fCounts.transfers + '</span></button>';
       if (showIncomeChip) tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'income' ? ' is-active' : '') + '" data-filter="income">' + (incomeLabel === 'Refund' ? 'Refunds' : incomeLabel) + ' <span class="import-filter-count">' + fCounts.income + '</span></button>';
       tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'all' ? ' is-active' : '') + '" data-filter="all">All <span class="import-filter-count">' + fCounts.all + '</span></button>';
+      if (fCounts.skipped) tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'skipped' ? ' is-active' : '') + '" data-filter="skipped">Skipped <span class="import-filter-count">' + fCounts.skipped + '</span></button>';
       tb += '</div>';
       tb += '<p class="hint import-filter-hint">Needs review = rows that landed in Other.'
         + (showIncomeChip || incomeLabel === 'Refund' ? '' : ' Income is hidden: this file has none.')
@@ -6629,6 +6645,7 @@
       // apply-to-similar prompt can still show. It drops out once collapsed.
       var keepOpen = i === importReviewExpandedIdx && (r.status === 'import' || r.status === 'transfer');
       if (!importRowPassesFilter(r) && !keepOpen) return;
+      if (importRowWasSkipped(r)) { listHtml += skippedRowHTML(r); return; }
       if (importRowIsBankChange(r)) { listHtml += bankChangeRowHTML(r, i); return; }
       var d = r.ts ? new Date(r.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '\u2014';
       var cat = getCat(r.categoryId || 'other');
