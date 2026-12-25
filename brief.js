@@ -22,6 +22,10 @@
     return Math.round(n * 100) / 100;
   }
 
+  function partsOf(e) {
+    return EW && EW.entryParts ? EW.entryParts(e) : [{ categoryId: e.categoryId, amount: e.amount }];
+  }
+
   /** Nearest $100, halves away from zero. Non-finite input becomes null. */
   function roundToNearest100(n) {
     if (typeof n !== 'number' || !isFinite(n)) return null;
@@ -143,9 +147,12 @@
       if (!buckets[key]) buckets[key] = { income: 0, spend: 0, cats: {} };
       buckets[key].income += income;
       buckets[key].spend += spend;
-      if (!spend || e.categoryId === 'income') return;
-      var name = categoryName(input, e.categoryId);
-      buckets[key].cats[name] = (buckets[key].cats[name] || 0) + spend;
+      if (!spend) return;
+      partsOf(e).forEach(function (p) {
+        if (p.categoryId === 'income') return;
+        var name = categoryName(input, p.categoryId);
+        buckets[key].cats[name] = (buckets[key].cats[name] || 0) + p.amount;
+      });
     });
     return Object.keys(buckets).sort().map(function (key) {
       var b = buckets[key];
@@ -321,12 +328,14 @@
       if (!key) return;
       var name = cleanName(EW && EW.normalizeMerchantName ? EW.normalizeMerchantName(note) : note, input);
       if (!name) return;
-      var cat = categoryName(input, e.categoryId);
-      if (e.categoryId === 'income') return;
-      if (!groups[cat]) groups[cat] = {};
-      if (!groups[cat][key]) groups[cat][key] = { name: name, total: 0 };
-      else if (name.length < groups[cat][key].name.length) groups[cat][key].name = name;
-      groups[cat][key].total += e.amount;
+      partsOf(e).forEach(function (p) {
+        if (p.categoryId === 'income') return;
+        var cat = categoryName(input, p.categoryId);
+        if (!groups[cat]) groups[cat] = {};
+        if (!groups[cat][key]) groups[cat][key] = { name: name, total: 0 };
+        else if (name.length < groups[cat][key].name.length) groups[cat][key].name = name;
+        groups[cat][key].total += p.amount;
+      });
     });
     var out = {};
     Object.keys(groups).sort().forEach(function (cat) {

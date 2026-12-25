@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.16.1">
-<link rel="stylesheet" href="icon-animations.css?v=2.16.1">
+<link rel="stylesheet" href="styles.css?v=2.17.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.17.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -786,6 +786,11 @@
       <div class="cats edit-cats" id="editCategoryGrid" role="radiogroup" aria-labelledby="editCategoryLabel"></div>
       <p class="hint edit-category-meta" id="editCategoryMeta" hidden></p>
       <select id="editCategory" class="visually-hidden-input" tabindex="-1" aria-hidden="true"></select>
+      <div id="editSplitField">
+        <div id="editSplitRows"></div>
+        <p class="hint edit-split-rest" id="editSplitRest" role="status" hidden></p>
+        <button type="button" class="link-btn edit-split-add" id="editSplitAddBtn">Split with another category</button>
+      </div>
     </div>
     <div class="field edit-remember-field">
       <label class="edit-remember-row" id="editRememberRow" hidden>
@@ -808,7 +813,7 @@
       <label for="editAccount">Account</label>
       <select id="editAccount"><option value="">None</option></select>
     </div>
-    <div class="field">
+    <div class="field" id="editReceiptField" hidden>
       <label>Receipt</label>
       <img id="receiptModalImg" class="receipt-modal-img" alt="Receipt" hidden>
       <button class="btn-secondary danger" id="receiptModalDelete" type="button" hidden>Delete receipt</button>
@@ -1193,12 +1198,12 @@
     </div>
   </div>
 </div>
-<script src="icon-system.js?v=2.16.1"></script>
-<script src="forecast.js?v=2.16.1"></script>
-<script src="wrapped.js?v=2.16.1"></script>
-<script src="brief.js?v=2.16.1"></script>
-<script src="household-crypto.js?v=2.16.1"></script>
-<script src="app.js?v=2.16.1"></script>
+<script src="icon-system.js?v=2.17.0"></script>
+<script src="forecast.js?v=2.17.0"></script>
+<script src="wrapped.js?v=2.17.0"></script>
+<script src="brief.js?v=2.17.0"></script>
+<script src="household-crypto.js?v=2.17.0"></script>
+<script src="app.js?v=2.17.0"></script>
 <script>
 (function () {
   'use strict';

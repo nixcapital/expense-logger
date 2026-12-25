@@ -111,6 +111,20 @@
     return entries.filter(entryCountsAsSpending);
   }
 
+  /** What each category gets from one expense: the main category gets whatever the splits leave. */
+  function entryParts(e) {
+    var whole = [{ categoryId: e.categoryId, amount: e.amount }];
+    if (!Array.isArray(e.splits) || e.isTransfer || e.isDeposit) return whole;
+    var parts = e.splits.filter(function (p) {
+      return p && p.categoryId && typeof p.amount === 'number' && isFinite(p.amount) && p.amount > 0;
+    });
+    var rest = Math.round((e.amount - parts.reduce(function (s, p) { return s + p.amount; }, 0)) * 100) / 100;
+    if (!parts.length || rest <= 0) return whole;
+    return [{ categoryId: e.categoryId, amount: rest }].concat(parts.map(function (p) {
+      return { categoryId: p.categoryId, amount: p.amount };
+    }));
+  }
+
   function monthEntries(entries, y, m) {
     return filterSpending(entries).filter(function (e) { return isSameMonth(e.ts, y, m); });
   }
@@ -123,8 +137,9 @@
     var byCat = {};
     categories.forEach(function (c) { byCat[c.id] = 0; });
     monthEntries(entries, y, m).forEach(function (e) {
-      if (byCat[e.categoryId] === undefined) byCat[e.categoryId] = 0;
-      byCat[e.categoryId] += e.amount;
+      entryParts(e).forEach(function (p) {
+        byCat[p.categoryId] = (byCat[p.categoryId] || 0) + p.amount;
+      });
     });
     return byCat;
   }
@@ -838,6 +853,7 @@
     canonicalMerchantKey: canonicalMerchantKey,
     merchantKey: merchantKey,
     entryCountsAsSpending: entryCountsAsSpending,
+    entryParts: entryParts,
     buildWrappedData: buildWrappedData,
     computeTotalSlide: computeTotalSlide,
     computeTopCategorySlide: computeTopCategorySlide,

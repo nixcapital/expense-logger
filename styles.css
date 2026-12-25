@@ -1,4 +1,4 @@
-/* Expense Logger 2.16.1 — dark-first, iOS-style */
+/* Expense Logger 2.17.0 — dark-first, iOS-style */
 
 :root {
   --bg: #0B0C10;
@@ -3484,6 +3484,13 @@ a.settings-row-btn { text-decoration: none; }
   font-weight: 400;
 }
 .field .edit-remember-row[hidden], .edit-remember-field:has(> [hidden]) { display: none; }
+.edit-split-row { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
+.edit-split-row select { flex: 1; min-width: 0; }
+.edit-split-row .amount-wrap { flex: 0 0 128px; }
+.edit-split-remove { flex: 0 0 44px; height: 44px; margin-right: -12px; border: none; background: none; color: var(--text-dim); font-size: 15px; cursor: pointer; }
+.edit-split-rest { margin: var(--sp-2) 0 0; }
+.edit-split-rest.is-over { color: var(--danger); }
+.edit-split-add { min-height: 44px; padding: 0; text-align: left; }
 .edit-type-seg { display: flex; width: 100%; }
 .edit-type-seg .seg-btn { flex: 1; min-height: 40px; }
 #budgetEditList .budget-settings-field { margin-bottom: var(--sp-2); }

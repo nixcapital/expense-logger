@@ -59,12 +59,12 @@ function pad2(n) {
 }
 
 function expectedCsv() {
-  const header = ['Date', 'Time', 'Category', 'Amount', 'Note', 'Recurring', 'Receipt'].join(',');
+  const header = ['Date', 'Time', 'Category', 'Amount', 'Note', 'Recurring', 'Receipt', 'Split'].join(',');
   const rows = CASES.map((c) => {
     const d = new Date(at(c.minute));
     const dateStr = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
     const timeStr = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-    return [dateStr, timeStr, c.categoryCell, c.amount.toFixed(2), c.noteCell, 'No', 'No'].join(',');
+    return [dateStr, timeStr, c.categoryCell, c.amount.toFixed(2), c.noteCell, 'No', 'No', ''].join(',');
   });
   return '\uFEFF' + [header].concat(rows).join('\r\n');
 }
