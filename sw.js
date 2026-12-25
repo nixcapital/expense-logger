@@ -66,10 +66,11 @@ function precacheShell() {
       const iconUrls = Array.isArray(iconIds)
         ? iconIds.map((id) => './icons/' + id + '.svg')
         : [];
-      const urls = SHELL_URLS.concat(iconUrls);
-      return caches.open(CACHE_VERSION).then((cache) =>
-        Promise.all(urls.map((url) => precacheUrl(cache, url)))
-      );
+      // One missing icon must not block an update. A missing app file must.
+      return caches.open(CACHE_VERSION).then((cache) => Promise.all(
+        SHELL_URLS.map((url) => precacheUrl(cache, url))
+          .concat(iconUrls.map((url) => precacheUrl(cache, url).catch(() => {})))
+      ));
     });
 }
 
