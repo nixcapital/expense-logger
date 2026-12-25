@@ -9,6 +9,7 @@ import { createServer } from 'http';
 import { readFileSync, existsSync } from 'fs';
 import { join, extname, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { hold } from './hold-helper.mjs';
 
 const PORT = 8998;
 const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -126,9 +127,8 @@ try {
   await page.click('.tab-btn[data-tab="settings"]');
   await page.click('[data-settings-open="categories"]');
   await page.click('#categoryList [data-edit="fun"]');
-  await page.click('#catDeleteBtn');
-  assert.match(await page.innerText('#destructiveConfirmHint'), /2 expenses/);
-  await page.click('#destructiveConfirmConfirmBtn');
+  assert.match(await page.innerText('#catDeleteHint'), /2 expenses/);
+  await hold(page, '#catDeleteBtn');
   await page.waitForFunction(() => !JSON.parse(localStorage.getItem('expenseLogger.categories.v1')).some((c) => c.id === 'fun'));
   assert.deepStrictEqual((await stored()).splits, [{ categoryId: 'other', amount: 30 }]);
 

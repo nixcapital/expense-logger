@@ -1512,6 +1512,37 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 .save-btn, .btn-secondary, .cat-btn, .month-nav, .add-fab, .activity-range-chip, .activity-account-segment { transition: transform var(--fast) var(--ease), background-color var(--fast) var(--ease); }
 .save-btn:active:not(:disabled), .btn-secondary:active, .cat-btn:active, .month-nav:active, .add-fab:active, .activity-range-chip:active, .activity-account-segment:active { transform: scale(.97); }
 
+/* Hold to delete: fills while pressed, drains quickly when let go */
+.hold-btn {
+  position: relative; overflow: hidden; isolation: isolate;
+  touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
+.hold-btn::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: color-mix(in srgb, var(--danger) 32%, transparent);
+  transform: scaleX(0); transform-origin: left;
+  transition: transform 200ms var(--ease);
+}
+.hold-btn.is-holding::before { transform: scaleX(1); transition: transform var(--hold, 1500ms) linear; }
+.delete-hint { margin: var(--sp-2) 0 0; text-align: center; }
+
+/* A question inside the sheet it is about */
+.discard-bar {
+  position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom, 0px) + var(--sp-4))); z-index: 5;
+  display: none; align-items: center; gap: var(--sp-4);
+  margin: var(--sp-4) calc(-1 * var(--gutter)) calc(-1 * (env(safe-area-inset-bottom, 0px) + var(--sp-4)));
+  padding: var(--sp-3) var(--gutter) calc(env(safe-area-inset-bottom, 0px) + var(--sp-3));
+  background: var(--raised); border-top: 1px solid var(--sep);
+}
+.discard-bar.show { display: flex; }
+.discard-bar span { flex: 1; font-weight: 600; }
+.discard-bar .link-btn { min-height: 44px; }
+.discard-bar .link-btn.danger-text { color: var(--danger); }
+
+/* Only the newest sheet shows; the one under it comes back when it closes */
+.modal-overlay.sheet.show.is-under { visibility: hidden; pointer-events: none; }
+.modal-overlay.sheet.is-over::before { transition: none; }
+
 /* Sheets / modals */
 .modal-overlay {
   position: fixed; inset: 0;
@@ -2352,49 +2383,6 @@ a.settings-row-btn { text-decoration: none; }
 #importModal.modal-overlay {
   isolation: isolate;
 }
-#importModal .import-review-discard-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 30;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  padding: var(--gutter);
-  background: rgba(0, 0, 0, 0.62);
-  box-sizing: border-box;
-}
-@media (prefers-color-scheme: light) {
-  #importModal .import-review-discard-scrim {
-    background: rgba(0, 0, 0, 0.72);
-  }
-}
-#importModal .import-review-discard-scrim.show {
-  display: flex;
-}
-#importModal .import-discard-card {
-  width: 100%;
-  max-width: 340px;
-  background-color: var(--card);
-  color: var(--text);
-  opacity: 1;
-  border-radius: var(--radius-card);
-  padding: var(--sp-4) var(--sp-4) var(--sp-3);
-  text-align: center;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-}
-#importModal .import-discard-card h3 { margin: 0 0 var(--sp-2); font-size: 20px; }
-#importModal .import-discard-card .hint { margin: 0; }
-.import-discard-actions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  margin-top: var(--sp-4);
-}
-.import-discard-actions .save-btn,
-.import-discard-actions .btn-secondary {
-  width: 100%;
-  margin-bottom: 0;
-}
 
 .color-swatches { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
 .color-swatch { width: 40px; height: 40px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
@@ -2951,7 +2939,12 @@ a.settings-row-btn { text-decoration: none; }
 .balance-sheet-account { display: flex; align-items: center; gap: 10px; padding: 0 0 var(--sp-3); }
 .balance-input-wrap {
   display: block; margin: 0 0 var(--sp-3); padding: var(--sp-3) var(--sp-4);
-  border: 2px solid var(--accent); border-radius: var(--radius-input);
+  border-radius: var(--radius-input); background: var(--raised);
+  outline: 2px solid transparent; transition: outline-color var(--fast) var(--ease);
+}
+.balance-input-wrap:focus-within { outline-color: var(--accent); }
+.balance-input-wrap input[type="date"], #chaseStatementAmountInput {
+  width: 100%; min-height: 28px; padding: 0; border: none; background: transparent; box-shadow: none; outline: none; font-size: 17px;
 }
 .account-name-field { display: block; margin: var(--sp-4) 0 var(--sp-2); }
 .account-name-field span { display: block; font-size: 13px; color: var(--text-dim); margin-bottom: 4px; }
@@ -3086,64 +3079,6 @@ a.settings-row-btn { text-decoration: none; }
 #chaseBalanceSheet {
   isolation: isolate;
 }
-#chaseBalanceSheet .import-review-discard-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 30;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  padding: var(--gutter);
-  background: rgba(0, 0, 0, 0.62);
-  box-sizing: border-box;
-}
-@media (prefers-color-scheme: light) {
-  #chaseBalanceSheet .import-review-discard-scrim {
-    background: rgba(0, 0, 0, 0.72);
-  }
-}
-#chaseBalanceSheet .import-review-discard-scrim.show {
-  display: flex;
-}
-#chaseBalanceSheet .import-discard-card {
-  width: 100%;
-  max-width: 340px;
-  background-color: var(--card);
-  color: var(--text);
-  opacity: 1;
-  border-radius: var(--radius-card);
-  padding: var(--sp-4) var(--sp-4) var(--sp-3);
-  text-align: center;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-}
-.destructive-confirm-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 6500;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  padding: var(--gutter);
-  background: rgba(0, 0, 0, 0.62);
-  box-sizing: border-box;
-}
-@media (prefers-color-scheme: light) {
-  .destructive-confirm-scrim { background: rgba(0, 0, 0, 0.72); }
-}
-.destructive-confirm-scrim.show { display: flex; }
-.destructive-confirm-scrim .import-discard-card {
-  width: 100%;
-  max-width: 340px;
-  background-color: var(--card);
-  color: var(--text);
-  opacity: 1;
-  border-radius: var(--radius-card);
-  padding: var(--sp-4) var(--sp-4) var(--sp-3);
-  text-align: center;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-}
-.destructive-confirm-scrim .import-discard-card h3 { margin: 0 0 var(--sp-2); font-size: 20px; }
-.destructive-confirm-scrim .import-discard-card .hint { margin: 0; }
 .chase-balance-topbar {
   display: flex;
   align-items: center;

@@ -385,8 +385,8 @@ async function run() {
   await page.locator('.import-cat-chip[data-cat="groceries"]').first().click();
   await page.locator('#importModal').click({ position: { x: 20, y: 20 } });
   await page.waitForSelector('#importReviewDiscardScrim.show');
-  const discardTitle = await page.locator('#importDiscardTitle').innerText();
-  results.push(['import review discard prompt', /discard changes/i.test(discardTitle)]);
+  const discardTitle = await page.locator('#importReviewDiscardScrim').innerText();
+  results.push(['import review discard prompt', /discard your changes/i.test(discardTitle)]);
   await page.click('#importDiscardKeepBtn');
   await page.waitForTimeout(300);
   const reviewStillOpen = await page.locator('#importModal.show').count();

@@ -8,6 +8,7 @@ import { readFileSync, existsSync } from 'fs';
 import { join, extname, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import assert from 'assert';
+import { tapTwice } from './hold-helper.mjs';
 
 const PORT = 8979;
 const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -72,9 +73,7 @@ async function run() {
   });
   async function deleteFromEditor(id) {
     await page.evaluate((i) => window.ExpenseLoggerTest.openEntryEditor(i), id);
-    await page.evaluate(() => document.getElementById('editDeleteBtn').click());
-    const confirm = page.locator('#destructiveConfirmConfirmBtn');
-    if (await confirm.isVisible()) await confirm.click();
+    await tapTwice(page, '#editDeleteBtn');
     await page.waitForFunction((i) => !window.ExpenseLoggerTest.getState().entries.some((e) => e.id === i), id, { timeout: 5000 });
   }
   /** Saves what the app hands to the share sheet; `outcome` is 'ok' or a DOMException name. */
@@ -132,9 +131,7 @@ async function run() {
       };
     }, ENTRIES);
     await page.evaluate(() => window.ExpenseLoggerTest.openEntryEditor('e1'));
-    await page.evaluate(() => document.getElementById('editDeleteBtn').click());
-    const confirm = page.locator('#destructiveConfirmConfirmBtn');
-    if (await confirm.isVisible()) await confirm.click();
+    await tapTwice(page, '#editDeleteBtn');
     await page.waitForFunction(() => /not saved/i.test(document.getElementById('toast').textContent), null, { timeout: 5000 });
     assert.strictEqual(await page.evaluate(() => window.ExpenseLoggerTest.getState().entries.length), 2);
     assert.deepStrictEqual(await photos(), ['e1', 'e2']);
