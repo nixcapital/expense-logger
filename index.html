@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.18.0">
-<link rel="stylesheet" href="icon-animations.css?v=2.18.0">
+<link rel="stylesheet" href="styles.css?v=2.19.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.19.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -478,8 +478,9 @@
   </div>
   <div class="inset-group danger-group">
     <div class="inset-card">
-      <button class="settings-row-btn danger-text" id="clearAllBtn" type="button">Clear all data</button>
+      <button class="settings-row-btn danger-text" id="clearAllBtn" type="button">Hold to clear all data</button>
     </div>
+    <p class="hint inset-hint">Deletes expenses, categories, budgets, recurring items and import rules. Keeps accounts, balances, bank sync, household and forecast settings. This can't be undone.</p>
   </div>
   </div>
 
@@ -506,7 +507,7 @@
         <label class="settings-row"><span>Chase card rows from</span><input type="date" id="bankSyncCutoverChase" class="bank-sync-date"></label>
       </div>
       <a class="settings-row-btn" id="bankSyncLinkBtn" href="link.html" target="_blank" rel="noopener">Link a bank (opens Safari) <span class="chevron">›</span></a>
-      <button class="settings-row-btn danger-text" id="bankSyncDisconnectBtn" type="button" hidden>Disconnect this phone</button>
+      <button class="settings-row-btn danger-text" id="bankSyncDisconnectBtn" type="button" hidden>Hold to disconnect this phone</button>
     </div>
     <p class="hint inset-hint">You review synced transactions before they are added. Backups leave out the pairing.</p>
   </div>
@@ -705,7 +706,8 @@
       <span class="row-label">Paused</span>
       <input type="checkbox" id="recEditPaused" class="ios-switch">
     </label>
-    <button class="btn-secondary danger full-destructive" id="recEditDeleteBtn" type="button">Delete recurring expense</button>
+    <button class="btn-secondary danger full-destructive" id="recEditDeleteBtn" type="button">Hold to delete</button>
+    <p class="hint delete-hint">Expenses it already added stay.</p>
   </div>
 </div>
 
@@ -734,7 +736,8 @@
       <label id="catColorLabel">Color</label>
       <div class="color-swatches" id="colorSwatches" role="radiogroup" aria-labelledby="catColorLabel"></div>
     </div>
-    <button class="btn-secondary danger" id="catDeleteBtn" type="button" hidden>Delete category</button>
+    <button class="btn-secondary danger" id="catDeleteBtn" type="button" hidden>Hold to delete category</button>
+    <p class="hint delete-hint" id="catDeleteHint" hidden></p>
   </div>
 </div>
 
@@ -802,9 +805,9 @@
     <div class="field" id="editReceiptField" hidden>
       <label>Receipt</label>
       <img id="receiptModalImg" class="receipt-modal-img" alt="Receipt" hidden>
-      <button class="btn-secondary danger" id="receiptModalDelete" type="button" hidden>Delete receipt</button>
+      <button class="btn-secondary danger" id="receiptModalDelete" type="button" hidden>Hold to delete receipt</button>
     </div>
-    <button class="btn-secondary danger full-destructive" id="editDeleteBtn" type="button">Delete expense</button>
+    <button class="btn-secondary danger full-destructive" id="editDeleteBtn" type="button">Hold to delete expense</button>
   </div>
 </div>
 
@@ -909,15 +912,10 @@
         <p>Use the current balance in the Chase app, not the statement balance. A correction isn&rsquo;t spending and doesn&rsquo;t change Checking.</p>
       </div>
     </div>
-  </div>
-  <div id="chaseBalanceDiscardScrim" class="import-review-discard-scrim" aria-hidden="true">
-    <div class="import-discard-card" role="dialog" aria-labelledby="chaseBalanceDiscardTitle" aria-modal="true">
-      <h3 id="chaseBalanceDiscardTitle">Discard changes?</h3>
-      <p class="hint">Your balance correction will be lost.</p>
-      <div class="import-discard-actions">
-        <button type="button" class="save-btn" id="chaseBalanceDiscardKeepBtn">Keep editing</button>
-        <button type="button" class="btn-secondary" id="chaseBalanceDiscardConfirmBtn">Discard</button>
-      </div>
+    <div id="chaseBalanceDiscardScrim" class="discard-bar" role="alert" aria-hidden="true">
+      <span>Discard your changes?</span>
+      <button type="button" class="link-btn" id="chaseBalanceDiscardKeepBtn">Keep editing</button>
+      <button type="button" class="link-btn danger-text" id="chaseBalanceDiscardConfirmBtn">Discard</button>
     </div>
   </div>
 </div>
@@ -1053,15 +1051,10 @@
     <div id="importSummary"></div>
     <div id="importReviewToolbar" class="import-review-toolbar" hidden></div>
     <div id="importRowList" class="import-row-list"></div>
-  </div>
-  <div id="importReviewDiscardScrim" class="import-review-discard-scrim" aria-hidden="true">
-    <div class="import-discard-card" role="dialog" aria-labelledby="importDiscardTitle" aria-modal="true">
-      <h3 id="importDiscardTitle">Discard changes?</h3>
-      <p class="hint">Your category and transfer edits in this import will be lost.</p>
-      <div class="import-discard-actions">
-        <button type="button" class="save-btn" id="importDiscardKeepBtn">Keep editing</button>
-        <button type="button" class="btn-secondary" id="importDiscardConfirmBtn">Discard</button>
-      </div>
+    <div id="importReviewDiscardScrim" class="discard-bar" role="alert" aria-hidden="true">
+      <span>Discard your changes?</span>
+      <button type="button" class="link-btn" id="importDiscardKeepBtn">Keep editing</button>
+      <button type="button" class="link-btn danger-text" id="importDiscardConfirmBtn">Discard</button>
     </div>
   </div>
 </div>
@@ -1175,22 +1168,12 @@
   </div>
 </div>
 
-<div id="destructiveConfirmScrim" class="import-review-discard-scrim destructive-confirm-scrim" aria-hidden="true">
-  <div class="import-discard-card" role="dialog" aria-labelledby="destructiveConfirmTitle" aria-modal="true">
-    <h3 id="destructiveConfirmTitle"></h3>
-    <p class="hint" id="destructiveConfirmHint" hidden></p>
-    <div class="import-discard-actions">
-      <button type="button" class="save-btn" id="destructiveConfirmCancelBtn">Cancel</button>
-      <button type="button" class="btn-secondary danger" id="destructiveConfirmConfirmBtn">Delete</button>
-    </div>
-  </div>
-</div>
-<script src="icon-system.js?v=2.18.0"></script>
-<script src="forecast.js?v=2.18.0"></script>
-<script src="wrapped.js?v=2.18.0"></script>
-<script src="brief.js?v=2.18.0"></script>
-<script src="household-crypto.js?v=2.18.0"></script>
-<script src="app.js?v=2.18.0"></script>
+<script src="icon-system.js?v=2.19.0"></script>
+<script src="forecast.js?v=2.19.0"></script>
+<script src="wrapped.js?v=2.19.0"></script>
+<script src="brief.js?v=2.19.0"></script>
+<script src="household-crypto.js?v=2.19.0"></script>
+<script src="app.js?v=2.19.0"></script>
 <script>
 (function () {
   'use strict';

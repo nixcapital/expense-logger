@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.18.0';
+  var APP_VERSION = '2.19.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -436,14 +436,6 @@
   var $importReviewDiscardScrim = $('importReviewDiscardScrim');
   var $importDiscardKeepBtn = $('importDiscardKeepBtn');
   var $importDiscardConfirmBtn = $('importDiscardConfirmBtn');
-  var $destructiveConfirmScrim = $('destructiveConfirmScrim');
-  var $destructiveConfirmTitle = $('destructiveConfirmTitle');
-  var $destructiveConfirmHint = $('destructiveConfirmHint');
-  var $destructiveConfirmCancelBtn = $('destructiveConfirmCancelBtn');
-  var $destructiveConfirmConfirmBtn = $('destructiveConfirmConfirmBtn');
-  var destructiveConfirmOnConfirm = null;
-  var destructiveConfirmGuardTimer = null;
-  var DESTRUCTIVE_CONFIRM_GUARD_MS = 400;
   var $importSummary = $('importSummary');
   var $importReviewToolbar = $('importReviewToolbar');
   var $importRowList = $('importRowList');
@@ -555,8 +547,20 @@
   function watchSheets() {
     var root = document.documentElement;
     var overlays = document.querySelectorAll('.modal-overlay');
-    var update = function () {
-      var open = Array.prototype.some.call(overlays, function (o) { return o.classList.contains('show'); });
+    var stack = []; // open sheets, oldest first; only the last one is visible
+    var update = function (records) {
+      records.forEach(function (r) {
+        var on = r.target.classList.contains('show');
+        var at = stack.indexOf(r.target);
+        if (on && at === -1) stack.push(r.target);
+        else if (!on && at !== -1) stack.splice(at, 1);
+      });
+      Array.prototype.forEach.call(overlays, function (o) {
+        var under = stack.indexOf(o) !== -1 && o !== stack[stack.length - 1];
+        if (o.classList.contains('is-under') !== under) o.classList.toggle('is-under', under);
+        o.classList.toggle('is-over', stack.length > 1 && o === stack[stack.length - 1]);
+      });
+      var open = stack.length > 0;
       if (open && !root.classList.contains('sheet-open')) {
         root.style.setProperty('--stage-y', (window.scrollY + window.innerHeight / 2) + 'px');
       }
@@ -568,6 +572,49 @@
     document.addEventListener('touchstart', function () {}, { passive: true });
   }
   watchSheets();
+
+  /**
+   * Press-and-hold for deletes: the button fills while held and drains when let go.
+   * VoiceOver and other assistive taps can't hold, so for them it is two taps.
+   */
+  function holdToConfirm(btn, ms, onDone) {
+    var label = btn.textContent.trim();
+    var timer = null;
+    var armedAt = 0;
+    btn.classList.add('hold-btn');
+    btn.style.setProperty('--hold', ms + 'ms');
+    btn.innerHTML = '<span class="hold-label"></span>';
+    var setLabel = function (t) { btn.firstChild.textContent = t; };
+    setLabel(label);
+    var stop = function () {
+      clearTimeout(timer);
+      timer = null;
+      btn.classList.remove('is-holding');
+    };
+    var begin = function () {
+      if (timer || btn.disabled) return;
+      btn.classList.add('is-holding');
+      timer = setTimeout(function () { stop(); onDone(); }, ms);
+    };
+    btn.addEventListener('pointerdown', function (e) { if (!e.button) begin(); });
+    ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach(function (type) { btn.addEventListener(type, stop); });
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    btn.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      if (!e.repeat) begin();
+    });
+    btn.addEventListener('keyup', stop);
+    btn.addEventListener('click', function (e) {
+      if (e.detail !== 0) return; // a finger or mouse: only holding counts
+      var since = Date.now() - armedAt;
+      if (since < 400) return; // a double tap is not two decisions
+      if (since < 5000) { armedAt = 0; setLabel(label); onDone(); return; }
+      armedAt = Date.now();
+      setLabel('Tap again to confirm');
+      setTimeout(function () { if (armedAt && Date.now() - armedAt >= 4900) { armedAt = 0; setLabel(label); } }, 5000);
+    });
+  }
 
   function toast(msg) {
     $toast.textContent = msg;
@@ -5042,61 +5089,55 @@
     });
   }
 
-  function deleteCategory(id) {
-    if (categories.length <= 1) { toast('Need at least one category'); return; }
-    var cat = getCat(id);
-    var fallback = null;
-    for (var i = 0; i < categories.length; i++) {
-      if (categories[i].id === 'other' && categories[i].id !== id) { fallback = categories[i]; break; }
-    }
-    if (!fallback) for (var j = 0; j < categories.length; j++) {
-      if (categories[j].id !== id) { fallback = categories[j]; break; }
-    }
-    if (!fallback) return;
-    var moveCount = 0;
-    entries.forEach(function (e) { if (e.categoryId === id || entryAmountIn(e, id) > 0) moveCount++; });
-    var fallbackId = fallback.id;
-    var confirmOpts = {
-      title: 'Delete "' + cat.name + '"?',
-      confirmLabel: 'Delete',
-      onConfirm: function () {
-        hideDestructiveConfirm();
-        var move = function (x) {
-          var next = x.categoryId === id ? Object.assign({}, x, { categoryId: fallbackId }) : x;
-          if (!Array.isArray(x.splits) || !x.splits.some(function (p) { return p && p.categoryId === id; })) return next;
-          return Object.assign({}, next, { splits: x.splits.map(move) });
-        };
-        var prevEntries = entries;
-        var prevRecurring = recurringItems;
-        entries = entries.map(move);
-        recurringItems = recurringItems.map(move);
-        if (!saveEntries() || !saveRecurring()) {
-          entries = prevEntries;
-          recurringItems = prevRecurring;
-          saveEntries();
-          toast(saveFailedMessage(STORAGE_KEY));
-          return;
-        }
-        categories = categories.filter(function (c) { return c.id !== id; });
-        delete budgets[id];
-        saveCategories(); saveBudgets();
-        renderAll(); rebuildFilterDropdowns();
-        renderCategoryList(); renderRecurringList();
-        closeCategoryModal();
-        toast('Category deleted');
-      }
-    };
-    var recurringCount = recurringItems.filter(function (r) { return r.categoryId === id; }).length;
+  /** Where a deleted category's expenses go: Other, or the first category left. */
+  function categoryFallback(id) {
+    var left = categories.filter(function (c) { return c.id !== id; });
+    return left.filter(function (c) { return c.id === 'other'; })[0] || left[0] || null;
+  }
+
+  function categoryDeleteHint(id) {
+    var expenses = entries.filter(function (e) { return e.categoryId === id || entryAmountIn(e, id) > 0; }).length;
+    var recurring = recurringItems.filter(function (r) { return r.categoryId === id; }).length;
     var moving = [];
-    if (moveCount) moving.push(moveCount + ' expense' + (moveCount === 1 ? '' : 's'));
-    if (recurringCount) moving.push(recurringCount + ' recurring item' + (recurringCount === 1 ? '' : 's'));
-    if (moving.length) confirmOpts.hint = moving.join(' and ') + ' will move to ' + fallback.name;
-    openDestructiveConfirm(confirmOpts);
+    if (expenses) moving.push(expenses + ' expense' + (expenses === 1 ? '' : 's'));
+    if (recurring) moving.push(recurring + ' recurring item' + (recurring === 1 ? '' : 's'));
+    return moving.length ? moving.join(' and ') + ' will move to ' + categoryFallback(id).name : '';
+  }
+
+  function deleteCategory(id) {
+    var fallback = categoryFallback(id);
+    if (!fallback) return;
+    var fallbackId = fallback.id;
+    var move = function (x) {
+      var next = x.categoryId === id ? Object.assign({}, x, { categoryId: fallbackId }) : x;
+      if (!Array.isArray(x.splits) || !x.splits.some(function (p) { return p && p.categoryId === id; })) return next;
+      return Object.assign({}, next, { splits: x.splits.map(move) });
+    };
+    var prevEntries = entries;
+    var prevRecurring = recurringItems;
+    entries = entries.map(move);
+    recurringItems = recurringItems.map(move);
+    if (!saveEntries() || !saveRecurring()) {
+      entries = prevEntries;
+      recurringItems = prevRecurring;
+      saveEntries();
+      toast(saveFailedMessage(STORAGE_KEY));
+      return;
+    }
+    categories = categories.filter(function (c) { return c.id !== id; });
+    delete budgets[id];
+    saveCategories(); saveBudgets();
+    renderAll(); rebuildFilterDropdowns();
+    renderCategoryList(); renderRecurringList();
+    closeCategoryModal();
+    toast('Category deleted');
   }
 
   function openCategoryModal(id) {
     editingCategoryId = id || null;
     $('catDeleteBtn').hidden = !id || categories.length <= 1;
+    $('catDeleteHint').textContent = $('catDeleteBtn').hidden ? '' : categoryDeleteHint(id);
+    $('catDeleteHint').hidden = !$('catDeleteHint').textContent;
     if (id) {
       var cat = getCat(id);
       $catModalTitle.textContent = 'Edit category';
@@ -5157,7 +5198,7 @@
   }
 
   $('catCancelBtn').addEventListener('click', closeCategoryModal);
-  $('catDeleteBtn').addEventListener('click', function () { if (editingCategoryId) deleteCategory(editingCategoryId); });
+  holdToConfirm($('catDeleteBtn'), 1500, function () { if (editingCategoryId) deleteCategory(editingCategoryId); });
   $('catSaveBtn').addEventListener('click', function () {
     var name = $catNameInput.value.trim();
     if (!name) { toast('Enter a category name'); return; }
@@ -5240,24 +5281,16 @@
     var rec = null;
     recurringItems.forEach(function (r) { if (r.id === editingRecId) rec = r; });
     if (!rec) return;
-    openDestructiveConfirm({
-      title: 'Delete "' + (rec.note || getCat(rec.categoryId).name) + '"?',
-      hint: 'Expenses it already added stay.',
-      confirmLabel: 'Delete',
-      onConfirm: function () {
-        hideDestructiveConfirm();
-        var prev = recurringItems;
-        recurringItems = recurringItems.filter(function (r) { return r.id !== rec.id; });
-        if (!saveRecurring()) {
-          recurringItems = prev;
-          toast(saveFailedMessage(RECURRING_KEY));
-          return;
-        }
-        $recEditModal.classList.remove('show');
-        renderAll(); renderRecurringList();
-        toast('Recurring expense deleted');
-      }
-    });
+    var prev = recurringItems;
+    recurringItems = recurringItems.filter(function (r) { return r.id !== rec.id; });
+    if (!saveRecurring()) {
+      recurringItems = prev;
+      toast(saveFailedMessage(RECURRING_KEY));
+      return;
+    }
+    $recEditModal.classList.remove('show');
+    renderAll(); renderRecurringList();
+    toast('Recurring expense deleted');
   }
 
   // ---------- Edit recurring ----------
@@ -5310,7 +5343,7 @@
   }
   $('recEditCancelBtn').addEventListener('click', function () { $recEditModal.classList.remove('show'); });
   $('recEditSaveBtn').addEventListener('click', saveRecurringEdit);
-  $('recEditDeleteBtn').addEventListener('click', deleteRecurringFromEditor);
+  holdToConfirm($('recEditDeleteBtn'), 1500, deleteRecurringFromEditor);
 
   // ---------- Add entry ----------
   function addEntry() {
@@ -5731,18 +5764,11 @@
   function deleteEntryFromEditor() {
     if (!editingEntryId) return;
     var id = editingEntryId;
-    openDestructiveConfirm({
-      title: 'Delete this expense?',
-      confirmLabel: 'Delete',
-      onConfirm: function () {
-        hideDestructiveConfirm();
-        $receiptModal.classList.remove('show');
-        editingEntryId = null;
-        softDeleteEntry(id);
-        buildYearSelect(true);
-        if (currentTab === 'report') renderReport();
-      }
-    });
+    $receiptModal.classList.remove('show');
+    editingEntryId = null;
+    softDeleteEntry(id);
+    buildYearSelect(true);
+    if (currentTab === 'report') renderReport();
   }
 
   // ---------- Receipt capture ----------
@@ -5790,30 +5816,23 @@
     $receiptModal.classList.remove('show');
     editingEntryId = null;
   });
-  $receiptModalDelete.addEventListener('click', function () {
+  holdToConfirm($receiptModalDelete, 1500, function () {
     if (!editingEntryId) return;
     var id = editingEntryId;
-    openDestructiveConfirm({
-      title: 'Delete this receipt?',
-      confirmLabel: 'Delete',
-      onConfirm: function () {
-        hideDestructiveConfirm();
-        idbDelete('receipt:' + id).then(function () {
-          var e = null;
-          for (var i = 0; i < entries.length; i++) if (entries[i].id === id) { e = entries[i]; break; }
-          if (e) { delete e.hasReceipt; saveEntries(); }
-          renderAll();
-          $receiptModalImg.removeAttribute('src');
-          $receiptModalImg.hidden = true;
-          $receiptModalDelete.hidden = true;
-          $('editReceiptField').hidden = true;
-          toast('Receipt deleted');
-        });
-      }
+    idbDelete('receipt:' + id).then(function () {
+      var e = null;
+      for (var i = 0; i < entries.length; i++) if (entries[i].id === id) { e = entries[i]; break; }
+      if (e) { delete e.hasReceipt; saveEntries(); }
+      renderAll();
+      $receiptModalImg.removeAttribute('src');
+      $receiptModalImg.hidden = true;
+      $receiptModalDelete.hidden = true;
+      $('editReceiptField').hidden = true;
+      toast('Receipt deleted');
     });
   });
   if ($editSaveBtn) $editSaveBtn.addEventListener('click', saveEntryEdit);
-  if ($editDeleteBtn) $editDeleteBtn.addEventListener('click', deleteEntryFromEditor);
+  holdToConfirm($editDeleteBtn, 1500, deleteEntryFromEditor);
   if ($editAmount) $editAmount.addEventListener('input', updateEditTransferInfoText);
   if ($editAmount) $editAmount.addEventListener('input', updateEditSplitRest);
   $('editSplitAddBtn').addEventListener('click', function () { addEditSplitRow({}); updateEditSplitRest(); });
@@ -6571,48 +6590,6 @@
     pendingImport = null;
     plaidSyncRun = null; // discarding a bank review never acks
     if ($importModal) $importModal.classList.remove('show');
-  }
-
-  function hideDestructiveConfirm() {
-    destructiveConfirmOnConfirm = null;
-    if (destructiveConfirmGuardTimer) {
-      clearTimeout(destructiveConfirmGuardTimer);
-      destructiveConfirmGuardTimer = null;
-    }
-    if ($destructiveConfirmConfirmBtn) $destructiveConfirmConfirmBtn.disabled = false;
-    if ($destructiveConfirmScrim) {
-      $destructiveConfirmScrim.classList.remove('show');
-      $destructiveConfirmScrim.setAttribute('aria-hidden', 'true');
-    }
-  }
-
-  function openDestructiveConfirm(opts) {
-    opts = opts || {};
-    destructiveConfirmOnConfirm = opts.onConfirm || null;
-    if ($destructiveConfirmTitle) $destructiveConfirmTitle.textContent = opts.title || '';
-    if ($destructiveConfirmHint) {
-      if (opts.hint) {
-        $destructiveConfirmHint.textContent = opts.hint;
-        $destructiveConfirmHint.hidden = false;
-      } else {
-        $destructiveConfirmHint.textContent = '';
-        $destructiveConfirmHint.hidden = true;
-      }
-    }
-    if ($destructiveConfirmCancelBtn) $destructiveConfirmCancelBtn.textContent = opts.cancelLabel || 'Cancel';
-    if ($destructiveConfirmConfirmBtn) {
-      $destructiveConfirmConfirmBtn.textContent = opts.confirmLabel || 'Delete';
-      $destructiveConfirmConfirmBtn.disabled = true;
-      if (destructiveConfirmGuardTimer) clearTimeout(destructiveConfirmGuardTimer);
-      destructiveConfirmGuardTimer = setTimeout(function () {
-        if ($destructiveConfirmConfirmBtn) $destructiveConfirmConfirmBtn.disabled = false;
-        destructiveConfirmGuardTimer = null;
-      }, DESTRUCTIVE_CONFIRM_GUARD_MS);
-    }
-    if ($destructiveConfirmScrim) {
-      $destructiveConfirmScrim.classList.add('show');
-      $destructiveConfirmScrim.setAttribute('aria-hidden', 'false');
-    }
   }
 
   function hideImportDiscardPrompt() {
@@ -7669,25 +7646,6 @@
       dismissImportReview();
     });
   }
-  if ($importReviewDiscardScrim) {
-    $importReviewDiscardScrim.addEventListener('click', function (e) {
-      if (e.target === $importReviewDiscardScrim) hideImportDiscardPrompt();
-    });
-  }
-  if ($destructiveConfirmCancelBtn) {
-    $destructiveConfirmCancelBtn.addEventListener('click', hideDestructiveConfirm);
-  }
-  if ($destructiveConfirmConfirmBtn) {
-    $destructiveConfirmConfirmBtn.addEventListener('click', function () {
-      if ($destructiveConfirmConfirmBtn.disabled) return;
-      if (destructiveConfirmOnConfirm) destructiveConfirmOnConfirm();
-    });
-  }
-  if ($destructiveConfirmScrim) {
-    $destructiveConfirmScrim.addEventListener('click', function (e) {
-      if (e.target === $destructiveConfirmScrim) hideDestructiveConfirm();
-    });
-  }
   if ($importConfirmBtn) {
     $importConfirmBtn.addEventListener('click', commitImport);
   }
@@ -7962,18 +7920,7 @@
 
   var $bankSyncPairBtn = $('bankSyncPairBtn');
   if ($bankSyncPairBtn) $bankSyncPairBtn.addEventListener('click', pairBankSync);
-  if ($bankSyncDisconnectBtn) {
-    $bankSyncDisconnectBtn.addEventListener('click', function () {
-      openDestructiveConfirm({
-        title: 'Disconnect this phone from bank sync?',
-        confirmLabel: 'Disconnect',
-        onConfirm: function () {
-          hideDestructiveConfirm();
-          disconnectBankSync();
-        }
-      });
-    });
-  }
+  if ($bankSyncDisconnectBtn) holdToConfirm($bankSyncDisconnectBtn, 1500, disconnectBankSync);
 
   // ---------- Bank sync: pull into import review (Plaid E) ----------
   // GET /pull -> one import review per account (existing rowsFromTable + dedupe) -> POST /ack
@@ -8883,23 +8830,7 @@
   }
 
   // ---------- Clear all ----------
-  $('clearAllBtn').addEventListener('click', function () {
-    openDestructiveConfirm({
-      title: 'Clear all data?',
-      hint: 'This deletes expenses, categories, budgets, recurring items, and import rules and settings. Accounts and balances, bank sync, household pairing, and forecast settings are kept.',
-      confirmLabel: 'Clear all data',
-      onConfirm: function () {
-        openDestructiveConfirm({
-          title: "This can't be undone",
-          confirmLabel: 'Clear data',
-          onConfirm: function () {
-            hideDestructiveConfirm();
-            commitClearAllData();
-          }
-        });
-      }
-    });
-  });
+  holdToConfirm($('clearAllBtn'), 2000, commitClearAllData);
 
   // ---------- Filters ----------
   function rebuildFilterDropdowns() {
@@ -9257,7 +9188,7 @@
     }
     line.hidden = false;
     if ($('chaseBalanceNowLine')) $('chaseBalanceNowLine').textContent = 'In the app now: ' + formatCardOwedLabel(nowAmt);
-    if ($('chaseBalanceDeltaLine')) $('chaseBalanceDeltaLine').textContent = formatCardOwedSignedDelta(val - nowAmt);
+    if ($('chaseBalanceDeltaLine')) $('chaseBalanceDeltaLine').textContent = Math.abs(val - nowAmt) < 0.005 ? '' : formatCardOwedSignedDelta(val - nowAmt);
   }
 
   function hideChaseBalanceDiscardPrompt() {
@@ -10835,11 +10766,6 @@
       closeChaseBalanceSheet();
     });
   }
-  if ($('chaseBalanceDiscardScrim')) {
-    $('chaseBalanceDiscardScrim').addEventListener('click', function (e) {
-      if (e.target === $('chaseBalanceDiscardScrim')) hideChaseBalanceDiscardPrompt();
-    });
-  }
   if ($('chaseCardSheet')) {
     $('chaseCardSheet').addEventListener('click', function (e) {
       if (e.target === $('chaseCardSheet')) closeChaseCardSheet();
@@ -11343,8 +11269,6 @@
     reapplyImportDedupe: reapplyImportDedupe,
     importReviewHasUnsavedChanges: importReviewHasUnsavedChanges,
     requestDismissImportReview: requestDismissImportReview,
-    openDestructiveConfirm: openDestructiveConfirm,
-    hideDestructiveConfirm: hideDestructiveConfirm,
     merchantMatchKey: merchantMatchKey,
     countSimilarImportRows: countSimilarImportRows,
     countSimilarImportRowsForRows: function (rows, row, catId) {

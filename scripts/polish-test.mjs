@@ -26,6 +26,7 @@ await new Promise((r) => server.listen(PORT, r));
 const css = readFileSync(join(ROOT, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 for (const m of css.matchAll(/border-left:\s*([\d.]+)px/g)) assert.ok(Number(m[1]) <= 1, 'no thick left border: ' + m[0]);
 for (const m of css.matchAll(/transition:([^;}]+)/g)) {
+  if (m[1].includes('--hold')) continue; // the hold-to-delete fill is slow on purpose
   for (const t of m[1].matchAll(/([\d.]+)(ms|s)\b/g)) {
     const ms = Number(t[1]) * (t[2] === 's' ? 1000 : 1);
     assert.ok(ms <= 250, 'transitions take 250ms at most: ' + m[0].trim());

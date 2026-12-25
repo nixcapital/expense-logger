@@ -8,6 +8,7 @@ import { readFileSync, existsSync } from 'fs';
 import { join, extname, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import assert from 'assert';
+import { tapTwice } from './hold-helper.mjs';
 
 const PORT = 8980;
 const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -57,11 +58,7 @@ async function run() {
     await page.waitForFunction(() => window.ExpenseLoggerTest);
   }
   async function clearAll() {
-    await page.evaluate(() => document.getElementById('clearAllBtn').click());
-    for (let i = 0; i < 2; i++) {
-      await page.waitForFunction(() => !document.getElementById('destructiveConfirmConfirmBtn').disabled);
-      await page.evaluate(() => document.getElementById('destructiveConfirmConfirmBtn').click());
-    }
+    await tapTwice(page, '#clearAllBtn');
     await page.waitForFunction(() => /cleared/i.test(document.getElementById('toast').textContent));
   }
   const failures = [];
@@ -75,9 +72,7 @@ async function run() {
   await check('clears transfer links, ends Undo, and marks the household copy for upload', async () => {
     await fresh({ ...seed, [PAIRS]: [{ id: 'p1', entryIds: ['e1', 'e2'], unlinked: false }], [UNLINK]: ['e1|e2'], [HOUSE]: { role: 'writer', dirty: false } });
     await page.evaluate(() => window.ExpenseLoggerTest.openEntryEditor('e1'));
-    await page.evaluate(() => document.getElementById('editDeleteBtn').click());
-    const confirm = page.locator('#destructiveConfirmConfirmBtn');
-    if (await confirm.isVisible()) await confirm.click();
+    await tapTwice(page, '#editDeleteBtn');
     await page.waitForFunction(() => document.getElementById('undoToast').classList.contains('show'));
     await page.evaluate((k) => localStorage.setItem(k, '{"role":"writer","dirty":false}'), HOUSE);
     await clearAll();

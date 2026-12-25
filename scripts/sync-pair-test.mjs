@@ -9,6 +9,7 @@ import { readFileSync, existsSync } from 'fs';
 import { join, extname, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import assert from 'assert';
+import { hold } from './hold-helper.mjs';
 
 const PORT = 8940;
 const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -129,9 +130,7 @@ async function run() {
   await page.click('.tab-btn[data-tab="settings"]');
   assert.strictEqual(await page.innerText('#settingsLinkBankValue'), 'On');
   await page.click('[data-settings-open="bank"]');
-  await page.click('#bankSyncDisconnectBtn');
-  await page.waitForSelector('#destructiveConfirmScrim.show');
-  await page.click('#destructiveConfirmConfirmBtn');
+  await hold(page, '#bankSyncDisconnectBtn');
   await page.waitForFunction((k) => localStorage.getItem(k) === null, SYNC_KEY);
   const disc = calls.filter((c) => c.path === '/disconnect');
   assert.strictEqual(disc.length, 1);
