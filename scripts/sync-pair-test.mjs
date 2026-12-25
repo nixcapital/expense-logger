@@ -1,16 +1,17 @@
 /**
  * Bank sync pairing (Plaid D, #50): pair, disconnect, and keep the device token
  * (expenseLogger.sync.v1) out of every backup and export. Mock Worker via Playwright route.
- * Run: node scripts/sync-pair-test.mjs   (set EL_ROOT if the repo is not at /workspace)
+ * Run: node scripts/sync-pair-test.mjs
  */
 import { chromium } from 'playwright';
 import { createServer } from 'http';
 import { readFileSync, existsSync } from 'fs';
-import { join, extname } from 'path';
+import { join, extname, dirname, resolve } from 'path';
+import { fileURLToPath } from 'url';
 import assert from 'assert';
 
 const PORT = 8940;
-const ROOT = process.env.EL_ROOT || '/workspace';
+const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKER = 'https://sync.example.test';
 const SYNC_KEY = 'expenseLogger.sync.v1';
 const TOKEN = 'ab'.repeat(32);

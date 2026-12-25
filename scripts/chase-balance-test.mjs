@@ -7,7 +7,8 @@ import { createRequire } from 'module';
 import { chromium } from 'playwright';
 import { createServer } from 'http';
 import { readFileSync, existsSync } from 'fs';
-import { join, extname } from 'path';
+import { join, extname, dirname, resolve } from 'path';
+import { fileURLToPath } from 'url';
 import { buildChaseBalanceFixture, CHECKING as FX_CHECKING, CHASE as FX_CHASE, FIXTURE_NOW } from './chase-balance-fixture.mjs';
 
 const require = createRequire(import.meta.url);
@@ -198,7 +199,7 @@ assert.ok(windowBr.cardPayments > 0 && windowBr.cardPayments !== 1284.17);
 console.log('chase-balance-test: browser migration + neutral correction');
 
 const PORT = 8918;
-const ROOT = '/workspace';
+const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = {
   '.html': 'text/html',
   '.js': 'text/javascript',
