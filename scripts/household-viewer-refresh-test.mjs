@@ -149,7 +149,7 @@ async function run() {
     localStorage.setItem(pass, 'fake-passphrase-12');
     localStorage.removeItem(syncKey);
     localStorage.setItem(lastKey, '1');
-    window.ExpenseLoggerBackup.commitBackupRestore({
+    return window.ExpenseLoggerBackup.commitBackupRestore({
       backupFormat: 2,
       appVersion: '2.12.0',
       createdAt: new Date().toISOString(),
