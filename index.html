@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.15.1">
-<link rel="stylesheet" href="icon-animations.css?v=2.15.1">
+<link rel="stylesheet" href="styles.css?v=2.16.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.16.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -423,13 +423,9 @@
       </div>
     </div>
   <div class="inset-group">
-    <h3 class="group-label">Categories</h3>
+    <h3 class="group-label group-label--split"><span>Category</span><span>Monthly budget</span></h3>
     <div class="inset-card" id="categoryList"></div>
     <button class="link-btn group-action" id="addCategoryBtn" type="button">+ Add category</button>
-  </div>
-  <div class="inset-group">
-    <h3 class="group-label">Budgets</h3>
-    <div class="inset-card" id="budgetSettings"></div>
   </div>
   </div>
 
@@ -444,6 +440,7 @@
       </div>
     </div>
   <div class="inset-group">
+    <h3 class="group-label group-label--split" id="recurringTotal" hidden></h3>
     <div class="inset-card" id="recurringList"></div>
   </div>
   </div>
@@ -722,6 +719,7 @@
       <span class="row-label">Paused</span>
       <input type="checkbox" id="recEditPaused" class="ios-switch">
     </label>
+    <button class="btn-secondary danger full-destructive" id="recEditDeleteBtn" type="button">Delete recurring expense</button>
   </div>
 </div>
 
@@ -731,7 +729,7 @@
     <div class="sheet-grabber" aria-hidden="true"></div>
     <div class="sheet-header">
       <button class="btn-secondary sheet-cancel" id="catCancelBtn" type="button">Cancel</button>
-      <h3 id="catModalTitle">Add Category</h3>
+      <h3 id="catModalTitle">Add category</h3>
       <button class="link-btn sheet-header-trailing" id="catSaveBtn" type="button">Save</button>
     </div>
     <div class="field cat-name-field">
@@ -750,6 +748,7 @@
       <label id="catColorLabel">Color</label>
       <div class="color-swatches" id="colorSwatches" role="radiogroup" aria-labelledby="catColorLabel"></div>
     </div>
+    <button class="btn-secondary danger" id="catDeleteBtn" type="button" hidden>Delete category</button>
   </div>
 </div>
 
@@ -1194,12 +1193,12 @@
     </div>
   </div>
 </div>
-<script src="icon-system.js?v=2.15.1"></script>
-<script src="forecast.js?v=2.15.1"></script>
-<script src="wrapped.js?v=2.15.1"></script>
-<script src="brief.js?v=2.15.1"></script>
-<script src="household-crypto.js?v=2.15.1"></script>
-<script src="app.js?v=2.15.1"></script>
+<script src="icon-system.js?v=2.16.0"></script>
+<script src="forecast.js?v=2.16.0"></script>
+<script src="wrapped.js?v=2.16.0"></script>
+<script src="brief.js?v=2.16.0"></script>
+<script src="household-crypto.js?v=2.16.0"></script>
+<script src="app.js?v=2.16.0"></script>
 <script>
 (function () {
   'use strict';

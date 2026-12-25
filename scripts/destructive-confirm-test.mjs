@@ -81,7 +81,7 @@ async function run() {
   });
 
   await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => window.ExpenseLoggerTest && window.ExpenseLoggerTest.APP_VERSION === '2.15.1');
+  await page.waitForFunction(() => window.ExpenseLoggerTest && window.ExpenseLoggerTest.APP_VERSION === '2.16.0');
 
   const seedCats = [
     { id: 'groceries', name: 'Groceries', icon: 'shopping-cart', color: '#4dabf7' },
@@ -188,8 +188,8 @@ async function run() {
   await page.reload({ waitUntil: 'networkidle' });
   await page.click('.tab-btn[data-tab="settings"]');
   await page.click('[data-settings-open="categories"]');
-  const delBtn = page.locator('#categoryList [data-del="groceries"]');
-  await delBtn.click();
+  await page.click('#categoryList [data-edit="groceries"]');
+  await page.click('#catDeleteBtn');
   await waitScrim(page);
   const hint = await page.locator('#destructiveConfirmHint').innerText();
   assert.match(hint, /12 expenses and 1 recurring item will move to Other/, hint);
@@ -211,8 +211,9 @@ async function run() {
   assert.deepStrictEqual(box.map((r) => [r.id, r.amount, r.categoryId]), [['box', 20, 'other']], 'the recurring item is kept');
 
   console.log('destructive-confirm-test: category delete empty hides move hint');
-  const delDining = page.locator('#categoryList [data-del="dining"]');
-  await delDining.click();
+  assert.strictEqual(await page.locator('#catModal.show').count(), 0, 'the category sheet closes with its category');
+  await page.click('#categoryList [data-edit="dining"]');
+  await page.click('#catDeleteBtn');
   await waitScrim(page);
   const emptyHint = await page.evaluate(() => {
     const h = document.getElementById('destructiveConfirmHint');
@@ -232,11 +233,29 @@ async function run() {
   await page.reload({ waitUntil: 'networkidle' });
   await page.click('.tab-btn[data-tab="settings"]');
   await page.click('[data-settings-open="categories"]');
-  await page.locator('#categoryList [data-del="other"]').click();
+  await page.click('#categoryList [data-edit="other"]');
+  await page.click('#catDeleteBtn');
   await waitScrim(page);
   const otherHint = await page.locator('#destructiveConfirmHint').innerText();
   assert.match(otherHint, /2 expenses and 1 recurring item will move to Dining/, otherHint);
   await tapCancel(page);
+  await page.click('#catCancelBtn');
+  await page.click('#addCategoryBtn');
+  assert.strictEqual(await page.isVisible('#catDeleteBtn'), false, 'nothing to delete when adding');
+  await page.click('#catCancelBtn');
+
+  console.log('destructive-confirm-test: a recurring item asks before it is deleted');
+  await page.click('.settings-page:not([hidden]) [data-settings-back]');
+  await page.click('[data-settings-open="recurring"]');
+  assert.match(await page.innerText('.recurring-row'), /fake box\s+Paused/);
+  const recurring = () => page.evaluate(() => JSON.parse(localStorage.getItem('expenseLogger.recurring.v1')).length);
+  await page.click('.recurring-row');
+  await page.click('#recEditDeleteBtn');
+  await waitScrim(page);
+  assert.strictEqual(await recurring(), 1, 'still there until confirmed');
+  await page.click('#destructiveConfirmConfirmBtn');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('expenseLogger.recurring.v1')).length === 0);
+  assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('expenseLogger.entries.v1')).length), 2, 'expenses stay');
 
   console.log('destructive-confirm-test: clear all two-step cancel');
   const keysBefore = await expenseLoggerKeys(page);
