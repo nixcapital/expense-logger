@@ -5,11 +5,12 @@
 import { chromium, devices } from 'playwright';
 import { createServer } from 'http';
 import { readFileSync, existsSync, mkdirSync } from 'fs';
-import { join, extname } from 'path';
+import { join, extname, dirname, resolve } from 'path';
+import { fileURLToPath } from 'url';
 import assert from 'assert';
 
 const PORT = 8896;
-const ROOT = '/workspace';
+const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const VIEWPORT = { width: 428, height: 926 };
 const OUT_DIRS = ['/opt/cursor/artifacts', '/cursor/stores/self/artifacts'];
 
