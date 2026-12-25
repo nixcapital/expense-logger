@@ -1,4 +1,4 @@
-/* Expense Logger 2.15.0 — dark-first, iOS-style */
+/* Expense Logger 2.15.1 — dark-first, iOS-style */
 
 :root {
   --bg: #0B0C10;
@@ -50,6 +50,7 @@
   }
 }
 
+button, input, select, textarea { font-family: inherit; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
 [hidden] { display: none !important; }
@@ -926,19 +927,22 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
   gap: 6px;
   margin-bottom: var(--sp-3);
   max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.activity-range-chips::-webkit-scrollbar { display: none; }
 .activity-range-chip {
-  flex: 0 0 auto;
+  flex: 1 0 auto;
   background: var(--raised);
   border: 1px solid var(--sep);
   border-radius: var(--radius-pill);
-  padding: 8px 12px;
-  font-size: 11px;
-  font-weight: 500;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 600;
   font-family: inherit;
   color: var(--text);
-  height: 32px;
-  min-height: 32px;
+  height: 36px;
+  min-height: 36px;
   cursor: pointer;
   white-space: nowrap;
   line-height: 1.2;
@@ -1011,20 +1015,26 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  border-radius: 999px;
+  height: 36px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--sep);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 14px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 13px;
   font-weight: 600;
+  font-family: inherit;
   white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 .activity-account-segment[aria-pressed="true"] {
-  background: var(--raised);
-  color: var(--text);
-  border-color: rgba(255,255,255,.12);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.activity-account-segment[aria-pressed="true"] .account-mini-icon { background: rgba(255, 255, 255, 0.2) !important; color: #fff !important; }
+@media (prefers-color-scheme: light) {
+  .activity-account-segment[aria-pressed="true"] { color: var(--accent-ink); }
 }
 .account-mini-icon {
   width: 16px;
@@ -1036,20 +1046,6 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
   flex-shrink: 0;
 }
 .account-mini-icon svg { width: 10px; height: 10px; display: block; }
-.account-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 6px;
-  padding: 2px 7px 2px 5px;
-  border-radius: 999px;
-  background: var(--raised);
-  font-size: 12px;
-  color: var(--text-dim);
-  vertical-align: middle;
-}
-.account-tag .account-mini-icon { width: 14px; height: 14px; }
-.account-tag .account-mini-icon svg { width: 9px; height: 9px; }
 
 .activity-row.is-transfer-row .row-amt { color: var(--text-dim); }
 .activity-row.is-transfer-row .row-linked {
@@ -1351,7 +1347,7 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-dim);
-  background: transparent;
+  background: var(--bg);
   position: sticky;
   top: var(--activity-day-sticky-top, calc(env(safe-area-inset-top, 0px) + 48px));
   z-index: 4;
@@ -1401,10 +1397,6 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.activity-row .row-sub .account-tag {
-  flex-shrink: 0;
-  margin-left: 0;
-}
 .activity-row.is-transfer-row .row-sub {
   display: block;
   overflow: hidden;
@@ -1412,6 +1404,8 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
   white-space: nowrap;
 }
 .activity-row .row-amt { font-weight: 600; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.activity-row:not(.is-transfer-row) .row-amt-in { color: var(--success); }
+@media (prefers-color-scheme: light) { .activity-row:not(.is-transfer-row) .row-amt-in { color: #15803D; } }
 
 .entry {
   display: flex; justify-content: space-between; align-items: center;
