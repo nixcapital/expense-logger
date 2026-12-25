@@ -80,7 +80,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(
-      keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))
+      // Other apps on this origin (nixcapital.github.io) have their own caches: leave them.
+      keys.filter((k) => k.startsWith('expense-logger-') && k !== CACHE_VERSION).map((k) => caches.delete(k))
     )).then(() => self.clients.claim()).then(() =>
       self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
         clients.forEach((client) => {
@@ -113,8 +114,14 @@ function networkFirstShell(request) {
     if (res.ok) {
       const copy = res.clone();
       putInCache(request, copy);
+      return res;
     }
-    return res;
+    // An error page (for example while GitHub Pages is down) must not replace a working app.
+    const path = new URL(request.url).pathname;
+    const isDoc = path.endsWith('/') || path.endsWith('/index.html');
+    return caches.open(CACHE_VERSION)
+      .then((cache) => cache.match(isDoc ? './index.html' : request))
+      .then((cached) => cached || res);
   }).catch(() =>
     caches.open(CACHE_VERSION).then((cache) => shellOfflineFallback(request, cache))
   );
