@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.20.0';
+  var APP_VERSION = '2.21.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -3028,6 +3028,12 @@
   }
 
   // ---------- Undo ----------
+  /** The row of an expense on the open screen, or its whole day when nothing else is in it. */
+  function entryRow(id) {
+    var el = document.querySelector('.screen:not([hidden]) .activity-row[data-id="' + id + '"]');
+    var day = el && el.closest('.activity-day-block');
+    return day && day.querySelectorAll('.activity-row').length === 1 ? day : el;
+  }
   function softDeleteEntry(id) {
     var idx = -1;
     for (var i = 0; i < entries.length; i++) if (entries[i].id === id) { idx = i; break; }
@@ -3038,9 +3044,9 @@
     if (!saveEntries()) {
       entries = prevEntries;
       toast(saveFailedMessage(STORAGE_KEY));
-      return;
+      return false;
     }
-    renderAll();
+    Motion.collapse(entryRow(id), renderAll);
 
     finishPendingDelete();
     pendingDelete = entry;
@@ -3097,6 +3103,7 @@
       entries.push(pendingDelete);
       saveEntries();
       renderAll();
+      Motion.reveal(entryRow(pendingDelete.id));
       toast('Restored', true);
     }
     hideUndo();
@@ -5155,9 +5162,12 @@
     categories = categories.filter(function (c) { return c.id !== id; });
     delete budgets[id];
     saveCategories(); saveBudgets();
-    renderAll(); rebuildFilterDropdowns();
-    renderCategoryList(); renderRecurringList();
     closeCategoryModal();
+    var nameBtn = $categoryList.querySelector('[data-edit="' + id + '"]');
+    Motion.collapse(nameBtn && nameBtn.parentNode, function () {
+      renderAll(); rebuildFilterDropdowns();
+      renderCategoryList(); renderRecurringList();
+    });
     toast('Category deleted', true);
   }
 
@@ -5317,7 +5327,7 @@
       return;
     }
     $recEditModal.classList.remove('show');
-    renderAll(); renderRecurringList();
+    Motion.collapse($recurringList.querySelector('[data-edit-rec="' + rec.id + '"]'), function () { renderAll(); renderRecurringList(); });
     toast('Recurring expense deleted', true);
   }
 
@@ -6646,24 +6656,6 @@
     showImportDiscardPrompt();
   }
 
-  function bindSheetSwipeDismiss(overlay, onDismiss) {
-    if (!overlay || !onDismiss) return;
-    var grabber = overlay.querySelector('.sheet-grabber');
-    if (!grabber || grabber.__swipeBound) return;
-    grabber.__swipeBound = true;
-    var startY = null;
-    grabber.addEventListener('touchstart', function (ev) {
-      if (!ev.touches || !ev.touches.length) return;
-      startY = ev.touches[0].clientY;
-    }, { passive: true });
-    grabber.addEventListener('touchend', function (ev) {
-      if (startY == null || !ev.changedTouches || !ev.changedTouches.length) return;
-      var dy = ev.changedTouches[0].clientY - startY;
-      startY = null;
-      if (dy > 72) onDismiss();
-    }, { passive: true });
-  }
-
   function importRowIsBankChange(r) {
     return !!r && (r.status === 'changed' || r.status === 'removed' || r.status === 'repeat');
   }
@@ -7390,17 +7382,17 @@
     var html = '';
     importRules.forEach(function (r) {
       var cat = r.categoryId ? getCat(r.categoryId).name : '—';
-      html += '<div class="entry import-rule" style="padding:10px 0;">';
-      html += '<div class="entry-info"><div class="top"><span style="font-weight:600;font-size:13px;">' + escHtml(r.pattern) + '</span></div>';
-      html += '<div class="note">' + (r.isTransfer ? 'Transfer' : cat) + '</div></div>';
-      html += '<button class="del-btn" type="button" data-del-rule="' + escHtml(r.id) + '">✕</button></div>';
+      html += '<div class="settings-row import-rule"><div class="import-rule-text"><div>' + escHtml(r.pattern) + '</div>'
+        + '<div class="row-sub">' + escHtml(r.isTransfer ? 'Transfer' : cat) + '</div></div>'
+        + '<button class="del-btn" type="button" data-del-rule="' + escHtml(r.id) + '" aria-label="Delete rule for ' + escHtml(r.pattern) + '">'
+        + '\u2715</button></div>';
     });
     $importRulesList.innerHTML = html;
     Array.prototype.forEach.call($importRulesList.querySelectorAll('[data-del-rule]'), function (btn) {
       btn.addEventListener('click', function () {
         importRules = importRules.filter(function (x) { return x.id !== btn.dataset.delRule; });
         saveImportRules();
-        renderImportRulesList();
+        Motion.collapse(btn.closest('.import-rule'), renderImportRulesList);
       });
     });
   }
@@ -10815,13 +10807,11 @@
     $('chaseCardSheet').addEventListener('click', function (e) {
       if (e.target === $('chaseCardSheet')) closeChaseCardSheet();
     });
-    bindSheetSwipeDismiss($('chaseCardSheet'), closeChaseCardSheet);
   }
   if ($('chaseBalanceSheet')) {
     $('chaseBalanceSheet').addEventListener('click', function (e) {
       if (e.target === $('chaseBalanceSheet')) requestDismissChaseBalanceSheet();
     });
-    bindSheetSwipeDismiss($('chaseBalanceSheet'), requestDismissChaseBalanceSheet);
   }
   if ($('chaseBalanceAmountInput')) {
     $('chaseBalanceAmountInput').addEventListener('input', function () {
@@ -11027,21 +11017,18 @@
     $importModal.addEventListener('click', function (e) {
       if (e.target === $importModal) requestDismissImportReview();
     });
-    var importGrabber = $importModal.querySelector('.sheet-grabber');
-    if (importGrabber) {
-      var importSwipeStartY = null;
-      importGrabber.addEventListener('touchstart', function (ev) {
-        if (!ev.touches || !ev.touches.length) return;
-        importSwipeStartY = ev.touches[0].clientY;
-      }, { passive: true });
-      importGrabber.addEventListener('touchend', function (ev) {
-        if (importSwipeStartY == null || !ev.changedTouches || !ev.changedTouches.length) return;
-        var dy = ev.changedTouches[0].clientY - importSwipeStartY;
-        importSwipeStartY = null;
-        if (dy > 72) requestDismissImportReview();
-      }, { passive: true });
-    }
   }
+
+  if (!isViewMode()) window.Touch.rows(function (id) {
+    var ok = softDeleteEntry(id);
+    buildYearSelect(true);
+    return ok;
+  });
+
+  // Every sheet closes with a tap outside, and so with a swipe down (touch.js).
+  [['recurringEditModal', 'recEditCancelBtn'], ['balanceSheet', 'balanceSheetClose'], ['forecastInfoModal', 'forecastInfoCloseBtn'], ['forecastItemEditModal', 'forecastItemEditCancelBtn']].forEach(function (p) {
+    $(p[0]).addEventListener('click', function (e) { if (e.target === this) $(p[1]).click(); });
+  });
 
   // Resize / orientation
   var resizeTimer = null;

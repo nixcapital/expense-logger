@@ -1,4 +1,4 @@
-/* Expense Logger 2.20.0 — dark-first, iOS-style */
+/* Expense Logger 2.21.0 — dark-first, iOS-style */
 
 :root {
   --bg: #0B0C10;
@@ -1530,6 +1530,27 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 .modal-overlay.sheet.show.is-under { visibility: hidden; pointer-events: none; }
 .modal-overlay.sheet.is-over::before { transition: none; }
 
+/* —— Touch (touch.js) —— */
+.sheet-grabber, .sheet-header, .balance-sheet-header { touch-action: none; }
+.sheet-grabber { position: relative; }
+.sheet-grabber::after { content: ''; position: absolute; inset: -12px -40vw; } /* the whole top edge can be grabbed */
+.sheet-grabber { transition: background-color var(--fast) var(--ease), transform var(--fast) var(--ease); }
+.is-dragging .sheet-grabber { background: var(--text-dim); transform: scaleX(1.25); }
+.modal-overlay.sheet.is-dragging::before { opacity: var(--dim, 1); transition: none; }
+.activity-row { touch-action: pan-y; }
+.is-swiping, .is-settling { position: relative; }
+.is-settling, .is-settling .swipe-delete { transition: transform 200ms var(--ease), width 200ms var(--ease); }
+.swipe-delete {
+  position: absolute; left: 100%; top: 0; bottom: 0; width: 0; padding: 0; border: 0;
+  overflow: hidden; background: #D7343B; color: #FFFFFF;
+  font: 600 15px/1 inherit; font-family: inherit; cursor: pointer;
+}
+.swipe-delete span { position: absolute; left: 0; width: 88px; top: 50%; transform: translateY(-50%); text-align: center; transition: left var(--fast) var(--ease); }
+.is-armed .swipe-delete span { left: 12px; }
+.import-rule .del-btn { border: none; color: var(--text-dim); margin-right: calc(-1 * var(--sp-3)); }
+#recentEntries { overflow-x: clip; }
+.import-rule-text { min-width: 0; overflow-wrap: anywhere; }
+
 /* Dropdowns say so with an arrow */
 .modal select:not(.visually-hidden-input) {
   -webkit-appearance: none; appearance: none; padding-right: 40px;
@@ -1601,7 +1622,7 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 .modal-overlay.sheet {
   opacity: 1;
   background: transparent;
-  transition: none;
+  transition: visibility 0s var(--slow); /* stays drawn while the sheet slides away */
 }
 .modal-overlay.sheet:not(.show) {
   visibility: hidden;
@@ -1609,6 +1630,7 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 }
 .modal-overlay.sheet.show {
   visibility: visible;
+  transition: none;
 }
 .modal-overlay.sheet::before {
   content: '';
@@ -3091,18 +3113,6 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
 }
 
 /* Chase card balance owed (1.8.0) */
-.modal-overlay.sheet-fade.show .modal {
-  transform: none;
-  opacity: 1;
-}
-.modal-overlay.sheet-fade:not(.show) .modal {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(12px);
-}
-.modal-overlay.sheet-fade {
-  transition: none;
-}
 #chaseCardSheet.modal-overlay.modal-front,
 #chaseBalanceSheet.modal-overlay.modal-front {
   z-index: 5300;
