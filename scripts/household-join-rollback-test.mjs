@@ -9,7 +9,7 @@ import { join, extname, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import assert from 'assert';
 
-const PORT = 8981;
+const PORT = 8991;
 const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ENTRIES = 'expenseLogger.entries.v1';
 const CATS = 'expenseLogger.categories.v1';
