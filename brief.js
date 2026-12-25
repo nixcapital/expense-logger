@@ -101,12 +101,28 @@
     return true;
   }
 
-  function categoryName(categories, id) {
-    var list = categories || [];
+  /* Categories are named by the user, so scrub them like any label. They never need a long
+     number, so any run of 4 or more digits goes too (it could be an account number). */
+  function categoryName(input, id) {
+    var list = input.categories || [];
     for (var i = 0; i < list.length; i++) {
-      if (list[i] && list[i].id === id) return list[i].name || id || 'Other';
+      if (list[i] && list[i].id === id) {
+        // Phones and masks first: they need their digits intact to be recognised.
+        return cleanName(cleanName(list[i].name, input).replace(/\d{4,}/g, ' '), input) || 'Other';
+      }
     }
-    return id || 'Other';
+    return 'Other';
+  }
+
+  function withoutAccountNumbers(s, input) {
+    (input.accounts || []).forEach(function (a) {
+      [a && a.mask, a && a.accountNumber].forEach(function (v) {
+        var digits = String(v || '').replace(/\D/g, '');
+        if (digits.length < 3) return;
+        s = s.split(digits).join(' ').split(digits.slice(-4)).join(' ');
+      });
+    });
+    return s;
   }
 
   function savingsRate(income, spend) {
@@ -128,7 +144,7 @@
       buckets[key].income += income;
       buckets[key].spend += spend;
       if (!spend || e.categoryId === 'income') return;
-      var name = categoryName(input.categories, e.categoryId);
+      var name = categoryName(input, e.categoryId);
       buckets[key].cats[name] = (buckets[key].cats[name] || 0) + spend;
     });
     return Object.keys(buckets).sort().map(function (key) {
@@ -194,7 +210,7 @@
     if (date === 'invalid') date = null;
     return {
       lowPointDate: date,
-      lowPointAmount: low && typeof low.balance === 'number' ? roundMoney(low.balance) : null,
+      lowPointAmount: low ? roundToNearest100(low.balance) : null,
       // Null when checking does not hit zero inside the forecast lookahead.
       runwayDays: result.daysAway == null ? null : result.daysAway,
       checkingRaw: typeof result.startingBalance === 'number' ? result.startingBalance : null
@@ -220,10 +236,11 @@
     return s;
   }
 
-  function cleanName(label) {
+  function cleanName(label, input) {
     var s = stripPhonesAndEmail(String(label == null ? '' : label));
     s = s.replace(/\s+/g, ' ')
-      .replace(/(?:\*{2,}|\u2022{2,}|x{2,})\s*\d{2,}/ig, ' ')
+      .replace(/(?:\*{2,}|\u2022{2,}|x{2,})\s*\d{2,}/ig, ' ');
+    s = withoutAccountNumbers(s, input)
       .replace(/\s+/g, ' ')
       .replace(/^[\s.\-–,;:|/]+|[\s.\-–,;:|/]+$/g, '')
       .trim()
@@ -242,9 +259,9 @@
     return false;
   }
 
-  function addBill(list, seen, label, amount, due, entries) {
-    if (leaksBankText(label, entries)) return;
-    var name = cleanName(label);
+  function addBill(list, seen, label, amount, due, input) {
+    if (leaksBankText(label, input.entries)) return;
+    var name = cleanName(label, input);
     if (!name || !due || due === 'invalid' || !(amount > 0)) return;
     var amt = roundMoney(amount);
     var key = name.toLowerCase() + '|' + amt + '|' + due;
@@ -269,7 +286,7 @@
     });
     Object.keys(nextByItem).forEach(function (key) {
       var ev = nextByItem[key];
-      addBill(list, seen, ev.label, ev.amount, FC.dayKey(ev.ts), input.entries);
+      addBill(list, seen, ev.label, ev.amount, FC.dayKey(ev.ts), input);
     });
     if (chase && FC.detectRecurringSchedules && FC.nextProjectedOccurrence) {
       FC.detectRecurringSchedules(input.entries || [], {
@@ -281,7 +298,7 @@
       }).forEach(function (s) {
         var next = FC.nextProjectedOccurrence(s, today, input.entries || [], chase.id);
         if (!next) return;
-        addBill(list, seen, s.label, next.amount, FC.dayKey(next.ts), input.entries);
+        addBill(list, seen, s.label, next.amount, FC.dayKey(next.ts), input);
       });
     }
     list.sort(function (a, b) {
@@ -302,9 +319,9 @@
       if (e.bankText && note.indexOf(String(e.bankText)) !== -1) return;
       var key = EW && EW.merchantKey ? EW.merchantKey(note) : String(note).toLowerCase().replace(/\s+/g, ' ').trim();
       if (!key) return;
-      var name = cleanName(EW && EW.normalizeMerchantName ? EW.normalizeMerchantName(note) : note);
+      var name = cleanName(EW && EW.normalizeMerchantName ? EW.normalizeMerchantName(note) : note, input);
       if (!name) return;
-      var cat = categoryName(input.categories, e.categoryId);
+      var cat = categoryName(input, e.categoryId);
       if (e.categoryId === 'income') return;
       if (!groups[cat]) groups[cat] = {};
       if (!groups[cat][key]) groups[cat][key] = { name: name, total: 0 };
