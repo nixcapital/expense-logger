@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.23.0">
-<link rel="stylesheet" href="icon-animations.css?v=2.23.0">
+<link rel="stylesheet" href="styles.css?v=2.25.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.25.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -165,6 +165,7 @@
     <p class="forecast-empty-title" id="forecastEmptyTitle">Set your checking balance</p>
     <p class="forecast-empty-text" id="forecastEmptyText">Add the balance from your bank app so we can project cash flow.</p>
     <button type="button" class="save-btn" id="forecastEmptySetBtn">Set balance</button>
+    <button type="button" class="save-btn" id="forecastEmptyImportBtn" hidden>Import transactions</button>
   </div>
 
   <div id="forecastMain" hidden>
@@ -279,8 +280,6 @@
 
   <div class="activity-filter-chips" id="activityFilterChips" role="group" aria-label="Filters in use" hidden></div>
 
-  <div class="activity-account-segments" id="activityAccountSegments" role="group" aria-label="Account filter"></div>
-
   <div class="activity-summary-card" id="activitySummaryCard" aria-live="polite">
     <div class="activity-summary-main">
       <div class="activity-summary-range" id="activitySummaryRange"></div>
@@ -288,7 +287,6 @@
     </div>
     <div class="activity-summary-side">
       <div class="activity-summary-count" id="activitySummaryCount"></div>
-      <div class="activity-summary-avg" id="activitySummaryAvg"></div>
     </div>
   </div>
 
@@ -650,7 +648,6 @@
       </label>
     </div>
     <button class="save-btn" id="saveBtn" disabled>Save expense</button>
-    <p class="save-hint" id="saveHint" aria-live="polite"></p>
   </div>
 </div>
 
@@ -767,10 +764,7 @@
         <button type="button" class="seg-btn" data-edit-type="transfer">Transfer</button>
         <button type="button" class="seg-btn" data-edit-type="other">Other</button>
       </div>
-      <div class="edit-type-info callout-info" id="editTransferInfo" hidden>
-        <span class="hint-info-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.25" stroke="currentColor"/><path d="M8 7v4M8 5.2h.01" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg></span>
-        <span id="editTransferInfoText"></span>
-      </div>
+      <p class="hint" id="editTransferInfo" hidden>Does not count as spending.</p>
     </div>
     <div class="field">
       <label id="editCategoryLabel">Category</label>
@@ -809,7 +803,7 @@
       <img id="receiptModalImg" class="receipt-modal-img" alt="Receipt" hidden>
       <button class="btn-secondary danger" id="receiptModalDelete" type="button" hidden>Hold to delete receipt</button>
     </div>
-    <button class="btn-secondary danger full-destructive" id="editDeleteBtn" type="button">Hold to delete expense</button>
+    <button class="btn-secondary danger full-destructive" id="editDeleteBtn" type="button">Delete expense</button>
   </div>
 </div>
 
@@ -971,7 +965,7 @@
 </div>
 
 <!-- Modal: forecast category detail -->
-<div class="modal-overlay sheet modal-front" id="forecastDetailSheet">
+<div class="modal-overlay sheet modal-front" id="forecastDetailSheet" aria-label="Forecast details">
   <div class="modal sheet-modal forecast-detail-modal">
     <div class="sheet-grabber" aria-hidden="true"></div>
     <button type="button" class="forecast-detail-close" id="forecastDetailCloseBtn" aria-label="Close">&times;</button>
@@ -1023,7 +1017,7 @@
 </div>
 
 <!-- Modal: other-account transfer detail -->
-<div class="modal-overlay sheet modal-front" id="otherTransferSheet">
+<div class="modal-overlay sheet modal-front" id="otherTransferSheet" aria-label="Transfer">
   <div class="modal sheet-modal other-transfer-sheet">
     <div class="sheet-grabber" aria-hidden="true"></div>
     <div id="otherTransferSheetBody"></div>
@@ -1059,6 +1053,8 @@
       <button class="link-btn sheet-header-trailing" id="activityFilterDoneBtn" type="button">Done</button>
     </div>
     <div class="activity-filter-sheet">
+      <span class="field-label" id="filterAccountLabel">Account</span>
+      <div class="activity-account-segments" id="activityAccountSegments" role="group" aria-labelledby="filterAccountLabel"></div>
       <label class="field-label" for="filterCategory">Category</label>
       <select id="filterCategory" class="field-select"><option value="">All categories</option></select>
       <label class="field-label" for="filterType">Type</label>
@@ -1146,14 +1142,14 @@
   </div>
 </div>
 
-<script src="icon-system.js?v=2.23.0"></script>
-<script src="forecast.js?v=2.23.0"></script>
-<script src="wrapped.js?v=2.23.0"></script>
-<script src="brief.js?v=2.23.0"></script>
-<script src="household-crypto.js?v=2.23.0"></script>
-<script src="motion.js?v=2.23.0"></script>
-<script src="touch.js?v=2.23.0"></script>
-<script src="app.js?v=2.23.0"></script>
+<script src="icon-system.js?v=2.25.0"></script>
+<script src="forecast.js?v=2.25.0"></script>
+<script src="wrapped.js?v=2.25.0"></script>
+<script src="brief.js?v=2.25.0"></script>
+<script src="household-crypto.js?v=2.25.0"></script>
+<script src="motion.js?v=2.25.0"></script>
+<script src="touch.js?v=2.25.0"></script>
+<script src="app.js?v=2.25.0"></script>
 <script>
 (function () {
   'use strict';

@@ -135,12 +135,13 @@ await page.click('#importCancelBtn');
 await waitModalClosed(page, '#importModal');
 
 await page.click('[data-tab="history"]');
-await page.waitForSelector('.activity-account-segment');
 await page.waitForSelector('.search-icon-svg');
 await page.waitForTimeout(300);
 await page.screenshot({ path: join(OUT, '15-activity-all-accounts-dark.png') });
 
+await page.click('#activityFilterBtn');
 await page.click('.activity-account-segment[data-account-id="acct-chase"]');
+await page.click('#activityFilterDoneBtn');
 await page.waitForTimeout(300);
 await page.screenshot({ path: join(OUT, '15-activity-chase-filter-dark.png') });
 
@@ -151,7 +152,7 @@ await page.screenshot({ path: join(OUT, '15-transfer-detail.png') });
 await page.click('#transferDetailBackBtn');
 
 await page.emulateMedia({ colorScheme: 'light' });
-await page.click('.activity-account-segment[data-account-id=""]');
+await page.click('[data-clear-filter="account"]');
 await page.waitForTimeout(350);
 await page.screenshot({ path: join(OUT, '15-activity-all-accounts-light.png') });
 

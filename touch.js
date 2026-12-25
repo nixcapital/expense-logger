@@ -1,5 +1,5 @@
 /**
- * Touch: sheets that follow the finger, rows that swipe to delete, pages that swipe back. All do something the
+ * Touch and keyboard: sheets that follow the finger, rows that swipe to delete, pages that swipe back. All do something the
  * screen can already do another way (tap outside, Delete in the editor), so nothing depends on them.
  */
 (function () {
@@ -59,6 +59,70 @@
   }
   document.addEventListener('touchend', endSheet);
   document.addEventListener('touchcancel', endSheet);
+
+  // ---------- Sheets, with a keyboard or a screen reader ----------
+  var FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+  var stack = []; // open sheets, newest last: { overlay, from }
+  var outside = null; // what had focus before a sheet took it
+
+  function reachable(root) {
+    return Array.prototype.filter.call(root.querySelectorAll(FOCUSABLE), function (el) { return !el.disabled && el.getClientRects().length > 0; });
+  }
+
+  function opened(overlay) {
+    var modal = overlay.querySelector('.modal') || overlay;
+    stack.push({ overlay: overlay, from: overlay.contains(document.activeElement) ? outside : document.activeElement });
+    if (!modal.contains(document.activeElement)) modal.focus({ preventScroll: true });
+  }
+
+  function closed(overlay) {
+    var at = stack.map(function (s) { return s.overlay; }).indexOf(overlay);
+    if (at === -1) return;
+    var from = stack.splice(at, 1)[0].from;
+    var now = document.activeElement;
+    if (now && now !== document.body && !overlay.contains(now)) return; // something else already took it
+    if (overlay.contains(now)) now.blur();
+    if (from && from.isConnected && from !== document.body) from.focus({ preventScroll: true });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.modal-overlay'), function (overlay) {
+    var modal = overlay.querySelector('.modal') || overlay;
+    var title = modal.querySelector('h2, h3');
+    modal.tabIndex = -1;
+    if (!overlay.hasAttribute('role')) {
+      if (title && !title.id) title.id = overlay.id + 'Title';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      if (title) overlay.setAttribute('aria-labelledby', title.id);
+    }
+    var was = overlay.classList.contains('show');
+    new MutationObserver(function () {
+      var is = overlay.classList.contains('show');
+      if (is === was) return;
+      was = is;
+      (is ? opened : closed)(overlay);
+    }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+  });
+
+  document.addEventListener('focusin', function (e) { if (!e.target.closest('.modal-overlay')) outside = e.target; });
+
+  document.addEventListener('keydown', function (e) {
+    var top = stack.length && stack[stack.length - 1].overlay;
+    if (!top) return;
+    if (e.key === 'Escape' && top.classList.contains('sheet')) {
+      e.preventDefault();
+      // The same as a tap outside, so a sheet with unsaved changes still asks.
+      top.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
+    if (e.key !== 'Tab') return;
+    var all = reachable(top);
+    if (!all.length) { e.preventDefault(); return; }
+    var at = all.indexOf(document.activeElement);
+    if (at === -1 || (e.shiftKey ? at === 0 : at === all.length - 1)) {
+      e.preventDefault();
+      all[e.shiftKey ? all.length - 1 : 0].focus();
+    }
+  });
 
   // ---------- Rows ----------
   var row = null;  // being swiped

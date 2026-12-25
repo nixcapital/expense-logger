@@ -61,7 +61,11 @@ try {
     assert.ok(last.x >= 0 && last.x + last.width <= width, 'last time filter is on the screen');
     await page.click('.activity-range-chip:first-child');
     assert.notStrictEqual(await page.$eval('.activity-day-header', (el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+    await page.click('#activityFilterBtn');
     await page.click('.activity-account-segment[data-account-id="acct-chase"]');
+    await page.click('#activityFilterDoneBtn');
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('activityFilterModal')).visibility === 'hidden' || getComputedStyle(document.getElementById('activityFilterModal')).opacity === '0');
+    assert.strictEqual((await page.innerText('#activityFilterChips')).replace(/\W+$/, ''), 'Chase card', 'the account in use shows as a chip');
     assert.strictEqual(await sub('a'), 'Groceries', 'no account when the list is filtered to it');
     assert.strictEqual(await page.locator('#entries .activity-row').count(), 1);
     assert.deepStrictEqual(errors, []);
