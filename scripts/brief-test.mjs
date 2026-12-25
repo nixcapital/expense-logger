@@ -150,7 +150,7 @@ const edge = Brief.buildAgentBrief({
   ]
 });
 assert.deepStrictEqual(edge.balances, { checking: 100, chaseOwed: -100 });
-assert.strictEqual(edge.forecast.lowPointAmount, 50);
+assert.strictEqual(edge.forecast.lowPointAmount, 100, 'rounded like the balances');
 assert.strictEqual(edge.forecast.runwayDays, null);
 assert.strictEqual(edge.level, 'L0');
 assert.ok(!('upcomingBills' in edge) && !('topMerchants' in edge));
@@ -232,9 +232,16 @@ assert.strictEqual(forecast.ok, true);
 assert.strictEqual(l0.balances.checking, Brief.roundToNearest100(forecast.startingBalance));
 assert.strictEqual(forecast.startingBalance, 3149.4);
 assert.strictEqual(l0.forecast.lowPointDate, FC.dayKey(forecast.lowest.ts));
-assert.strictEqual(l0.forecast.lowPointAmount, Math.round(forecast.lowest.balance * 100) / 100);
+assert.strictEqual(l0.forecast.lowPointAmount, Brief.roundToNearest100(forecast.lowest.balance));
 assert.strictEqual(l0.forecast.runwayDays, forecast.daysAway);
-assert.notStrictEqual(l0.forecast.lowPointAmount, Brief.roundToNearest100(forecast.lowest.balance));
+// An entered card statement changes the phone's forecast, so the brief must use it too.
+const statement = { amount: 2900, dueTs: FC.dateMs(2026, 10, 20) };
+const withStatement = FC.runForecast(Object.assign({}, forecastInput, { cardStatement: statement }));
+const briefStatement = Brief.buildAgentBrief(Object.assign({}, input, { level: 'L0', cardStatement: statement }));
+assert.notStrictEqual(withStatement.lowest.balance, forecast.lowest.balance);
+assert.strictEqual(briefStatement.forecast.lowPointDate, FC.dayKey(withStatement.lowest.ts));
+assert.strictEqual(briefStatement.forecast.runwayDays, withStatement.daysAway);
+assert.strictEqual(briefStatement.forecast.lowPointAmount, Brief.roundToNearest100(withStatement.lowest.balance));
 assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(l0.forecast.lowPointDate));
 assert.ok(l0.forecast.runwayDays == null || l0.forecast.runwayDays >= 0);
 
@@ -319,6 +326,28 @@ assert.deepStrictEqual(privL1.topMerchants.Fun.map(function (row) { return row.n
   'Venmo To Jane Smith', '4412 Kiosk', 'News'
 ]);
 assert.deepStrictEqual(privL1.topMerchants.Dining.map(function (row) { return row.name; }), ['Cafe', 'Pizza']);
+
+// Category names are user text: account digits, phones and ids never reach either level.
+const labelInput = {
+  nowMs: input.nowMs,
+  accounts: input.accounts,
+  categories: [
+    { id: 'c1', name: 'Chase ****4491' }, { id: 'c2', name: 'Loan 98765432' },
+    { id: 'c3', name: 'Mom 555-123-4567' }, { id: 'c4', name: '4491' }, { id: 'c5', name: '401k & Fun' }
+  ],
+  entries: ['c1', 'c2', 'c3', 'c4', 'c5', 'cat-SECRETID'].map(function (c, i) {
+    return entry('lb' + i, 10 + i, 'Shop 4491 East', 2026, 9, 3 + i, { categoryId: c });
+  }),
+  recurringItems: [{ id: 'r-l', amount: 30, note: 'Gym acct 4491', dayOfMonth: 12 }]
+};
+['L0', 'L1'].forEach(function (level) {
+  const brief = Brief.buildAgentBrief(Object.assign({ level: level }, labelInput));
+  const raw = JSON.stringify(brief);
+  ['4491', '98765432', '555-123', 'SECRETID'].forEach(function (s) { assert.ok(raw.indexOf(s) === -1, level + ' leaked ' + s); });
+  // c4 (nothing left) and the unknown id both land in Other: 13 + 15
+  assert.deepStrictEqual(monthRow(brief, '2026-10').byCategory, { '401k & Fun': 14, Chase: 10, Loan: 11, Mom: 12, Other: 28 });
+  if (level === 'L1') assert.ok(brief.upcomingBills.some(function (b) { return b.name === 'Gym acct'; }));
+});
 
 const src = readFileSync(resolve(ROOT, 'brief.js'), 'utf8');
 assert.ok(!/localStorage|indexedDB|document\.|fetch\(/.test(src), 'brief.js touches storage or DOM');
