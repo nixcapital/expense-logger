@@ -179,8 +179,21 @@ try {
   assert.strictEqual(pulls, was, 'synced a moment ago');
   await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('expenseLogger.sync.v1')); s.lastAutoSyncAt = new Date(Date.now() - 5 * 3600e3).toISOString(); localStorage.setItem('expenseLogger.sync.v1', JSON.stringify(s)); });
   await back();
-  await page.waitForTimeout(300);
+  for (let i = 0; i < 40 && pulls === was; i++) await page.waitForTimeout(100);
   assert.strictEqual(pulls, was + 1);
+
+  // An account whose bank rows were never accepted: its first rows and its balance ask first.
+  await page.evaluate(() => {
+    localStorage.setItem('expenseLogger.entries.v1', '[]');
+    const k = 'expenseLogger.accounts.v1'; const l = JSON.parse(localStorage.getItem(k));
+    l.forEach((a) => { a.currentBalance = 1; }); localStorage.setItem(k, JSON.stringify(l));
+  });
+  await ready();
+  await sync({ added: [txn('t1', 'plaid-chk', 5, 1, 'Fake Books')] });
+  assert.strictEqual(await reviewing(), true);
+  assert.strictEqual((await state()).entries.length, 0);
+  assert.deepStrictEqual((await state()).accounts.map((a) => a.currentBalance), [1, 1], 'balances wait too');
+  assert.strictEqual(await page.locator('#importBalanceUseBtn').count(), 1, 'the balance is offered in the review');
 
   // The bank row was here before the recurring day: that is this month's bill.
   await page.evaluate(({ day, ts }) => {

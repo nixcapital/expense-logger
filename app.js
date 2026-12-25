@@ -8173,7 +8173,7 @@
       var hasNew = rows.some(function (r) { return r.status === 'import' || r.status === 'transfer' || importRowIsBankChange(r); });
       if (hasNew) {
         imports.push({ batchId: batchId, rows: rows, fileName: 'Bank sync \u00B7 ' + g.acct.name, layout: g.layout,
-          accountId: id, balanceOffer: auto ? null : bankBalanceOffer(pull, accountMap, id), useBalanceOffer: false, plaidSync: true });
+          accountId: id, balanceOffer: auto && bankIsTrusted(id) ? null : bankBalanceOffer(pull, accountMap, id), useBalanceOffer: false, plaidSync: true });
       }
     });
     return { imports: imports, dropped: dropped };
@@ -8200,13 +8200,18 @@
     return { amount: Math.round((balanceByAccount[plaidId] + pending) * 100) / 100, ts: startOfDay(Date.now()), source: 'plaid' };
   }
 
+  /** The user has accepted this account's bank rows before. Until then the bank changes nothing without a review. */
+  function bankIsTrusted(accountId) {
+    return entries.some(function (e) { return isPlaidEntry(e) && e.accountId === accountId; });
+  }
+
   /** The accounts' balances follow the bank. False when they could not be saved. */
   function applyBankBalances(pull, accountMap) {
     if (storageGuard.accounts) return false;
     var before = accounts;
     var changed = false;
     accounts = accounts.map(function (a) {
-      var offer = bankBalanceOffer(pull, accountMap, a.id);
+      var offer = bankIsTrusted(a.id) ? bankBalanceOffer(pull, accountMap, a.id) : null;
       var asOf = offer && dayKey(offer.ts);
       if (!offer || (a.currentBalance === offer.amount && a.balanceAsOf === asOf)) return a;
       changed = true;
@@ -8276,7 +8281,7 @@
     };
     var done = { added: 0, updated: 0, left: [] };
     imports.forEach(function (imp) {
-      if (!entries.some(function (e) { return isPlaidEntry(e) && e.accountId === imp.accountId; })) { done.left.push(imp); return; }
+      if (!bankIsTrusted(imp.accountId)) { done.left.push(imp); return; }
       // The bank gave a saved purchase a new id: the entry stays and takes the id.
       imp.rows.filter(function (r) { return r.status === 'removed'; }).forEach(function (gone) {
         var had = entries.filter(function (e) { return e.id === gone.existingEntryId; })[0];
