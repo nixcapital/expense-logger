@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.8.5';
+  var APP_VERSION = '2.8.6';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var DEFAULT_ACCOUNT_CHECKING = 'acct-checking';
@@ -3322,12 +3322,17 @@
     });
   }
 
+  // Income isn't spending, so a limit saved on it is kept but never used.
+  function budgetFor(catId) {
+    return catId !== 'income' && budgets[catId] > 0 ? budgets[catId] : 0;
+  }
+
+  function budgetCategories() {
+    return categories.filter(function (c) { return c.id !== 'income'; });
+  }
+
   function getTotalBudgetLimit() {
-    var sum = 0;
-    categories.forEach(function (c) {
-      if (budgets[c.id] && budgets[c.id] > 0) sum += budgets[c.id];
-    });
-    return sum;
+    return categories.reduce(function (sum, c) { return sum + budgetFor(c.id); }, 0);
   }
 
   function cssVar(name, fallback) {
@@ -3608,7 +3613,7 @@
       row.type = 'button';
       row.className = 'legend-row legend-btn' + (selectedLegendCatId === r.c.id ? ' active' : '');
       row.setAttribute('aria-pressed', selectedLegendCatId === r.c.id ? 'true' : 'false');
-      var budgetLimit = budgets[r.c.id] || 0;
+      var budgetLimit = budgetFor(r.c.id);
       var over = budgetLimit > 0 && r.amt > budgetLimit;
       var limitText = '';
       var budgetBar = '';
@@ -4666,7 +4671,7 @@
       html += '</tbody></table></div>';
     }
 
-    var budgetRows = categories.filter(function (c) { return budgets[c.id] && budgets[c.id] > 0; });
+    var budgetRows = categories.filter(function (c) { return budgetFor(c.id) > 0; });
     if (budgetRows.length > 0) {
       html += '<div class="report-section">';
       html += '<h3>Budget status</h3>';
@@ -4858,7 +4863,7 @@
         + iconBadge(c, 'sm')
         + '<span style="font-weight:600;">' + escHtml(c.name) + '</span>'
         + '<span class="cat-pill" style="color:' + safeColor(c.color) + '; border-color:' + safeColor(c.color) + '55;">'
-        + (budgets[c.id] ? fmtMoneyDisplay(budgets[c.id]) + '/mo' : 'No budget') + '</span>'
+        + (c.id === 'income' ? 'Not spending' : budgetFor(c.id) ? fmtMoneyDisplay(budgets[c.id]) + '/mo' : 'No budget') + '</span>'
         + '</div></div>'
         + '<div class="entry-right">'
         + '<button class="del-btn" style="color:var(--accent);" data-edit="' + escHtml(c.id) + '" type="button">✎</button>'
@@ -5005,7 +5010,7 @@
 
   function renderBudgetSettings() {
     var html = '';
-    categories.forEach(function (c) {
+    budgetCategories().forEach(function (c) {
       html += budgetInputHTML(c.id, budgets[c.id], 'data-budget-cat');
     });
     $budgetSettings.innerHTML = html;
@@ -5023,7 +5028,7 @@
 
   $('editBudgetsBtn').addEventListener('click', function () {
     var html = '';
-    categories.forEach(function (c) { html += budgetInputHTML(c.id, budgets[c.id], 'data-modal-budget'); });
+    budgetCategories().forEach(function (c) { html += budgetInputHTML(c.id, budgets[c.id], 'data-modal-budget'); });
     $budgetEditList.innerHTML = html;
     $budgetModal.classList.add('show');
   });
