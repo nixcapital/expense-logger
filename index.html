@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.17.0">
-<link rel="stylesheet" href="icon-animations.css?v=2.17.0">
+<link rel="stylesheet" href="styles.css?v=2.18.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.18.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -23,7 +23,6 @@
 <div id="splashScreen" class="splash-screen" aria-hidden="true">
   <img src="apple-touch-icon.png" alt="" class="splash-icon" width="120" height="120">
   <p class="splash-title">Expense Logger</p>
-  <p class="splash-tag">Quick entries, saved on this device</p>
 </div>
 <script>
 (function () {
@@ -170,10 +169,6 @@
 
   <div id="forecastMain" hidden>
     <div class="forecast-summary-card card">
-      <div class="forecast-summary-top">
-        <p class="forecast-kicker">How long will my money last?</p>
-        <span class="forecast-account-chip" id="forecastAccountChip"></span>
-      </div>
       <div class="forecast-headline-row">
         <div class="forecast-headline-main">
           <p class="forecast-headline-prefix" id="forecastHeadlinePrefix">Money lasts until</p>
@@ -238,10 +233,6 @@
       <div class="forecast-chart-wrap" id="forecastChartWrap">
         <canvas id="forecastChart" class="forecast-chart-canvas" width="800" height="280" aria-label="Projected checking balance"></canvas>
       </div>
-      <p class="forecast-chart-note" id="forecastChartNote">
-        <span class="forecast-note-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="currentColor"/><path d="M7 6.2v3.6M7 4.4h.01" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></span>
-        <span>Checking only: card purchases don’t count, the card bill does. Transfers move the balance, never income or spending.</span>
-      </p>
     </div>
 
     <div class="forecast-upcoming">
@@ -251,10 +242,6 @@
       </div>
       <div class="forecast-upcoming-list card" id="forecastUpcomingList"></div>
       <button type="button" class="forecast-show-more-btn" id="forecastShowMoreBtn" hidden>Show 60 days</button>
-      <p class="forecast-upcoming-foot" id="forecastUpcomingFoot">
-        <span class="forecast-note-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="currentColor"/><path d="M7 6.2v3.6M7 4.4h.01" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></span>
-        <span>Running balance includes everyday spending at the daily rate. Bills and card payments due on a weekend or holiday move to the next business day.</span>
-      </p>
     </div>
   </div>
 </section>
@@ -363,7 +350,6 @@
   <div class="inset-group">
     <h3 class="group-label">Accounts</h3>
     <div class="inset-card" id="settingsAccountsList"></div>
-    <p class="hint inset-hint" id="settingsAccountsFoot" hidden>Balance owed is what you owe on your card. Purchases raise it; a payment from Checking lowers it, and the payment isn&rsquo;t spending.</p>
   </div>
   <div class="inset-group" id="settingsSyncGroup" hidden>
     <div class="inset-card">
@@ -522,7 +508,7 @@
       <a class="settings-row-btn" id="bankSyncLinkBtn" href="link.html" target="_blank" rel="noopener">Link a bank (opens Safari) <span class="chevron">›</span></a>
       <button class="settings-row-btn danger-text" id="bankSyncDisconnectBtn" type="button" hidden>Disconnect this phone</button>
     </div>
-    <p class="hint inset-hint">The setup code is sent once to pair and is not kept on this phone. Backups never include the pairing. Synced rows always open in import review first.</p>
+    <p class="hint inset-hint">You review synced transactions before they are added. Backups leave out the pairing.</p>
   </div>
   </div>
 
@@ -989,6 +975,7 @@
       <p class="hint">Shown as a dashed line on the chart. Default $600.</p>
     </div>
     <p class="hint" id="forecastInfoDailyNote"></p>
+    <p class="hint">Checking only: a card purchase counts when the card bill is paid. Transfers move the balance but are not income or spending. Payments due on a weekend or holiday move to the next business day.</p>
     <h4 class="field-label" style="margin-top:12px">Recurring timing</h4>
     <div id="forecastScheduleList"></div>
   </div>
@@ -1198,12 +1185,12 @@
     </div>
   </div>
 </div>
-<script src="icon-system.js?v=2.17.0"></script>
-<script src="forecast.js?v=2.17.0"></script>
-<script src="wrapped.js?v=2.17.0"></script>
-<script src="brief.js?v=2.17.0"></script>
-<script src="household-crypto.js?v=2.17.0"></script>
-<script src="app.js?v=2.17.0"></script>
+<script src="icon-system.js?v=2.18.0"></script>
+<script src="forecast.js?v=2.18.0"></script>
+<script src="wrapped.js?v=2.18.0"></script>
+<script src="brief.js?v=2.18.0"></script>
+<script src="household-crypto.js?v=2.18.0"></script>
+<script src="app.js?v=2.18.0"></script>
 <script>
 (function () {
   'use strict';

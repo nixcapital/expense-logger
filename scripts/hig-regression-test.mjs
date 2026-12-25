@@ -149,11 +149,11 @@ async function run() {
   });
   assert.ok(tabLabelFs >= 11, 'tab label font size >= 11px');
 
-  const balanceBtn = page.locator('.settings-account-action').first();
+  const balanceBtn = page.locator('[data-balance-acct]').first();
   await balanceBtn.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
   if (await balanceBtn.count()) {
     const bb = await balanceBtn.boundingBox();
-    assert.ok(bb && bb.height >= 44 && bb.width >= 44, 'Balance button touch target');
+    assert.ok(bb && bb.height >= 44 && bb.width >= 44, 'Balance row touch target');
   }
 
   const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
