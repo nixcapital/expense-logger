@@ -45,6 +45,7 @@ function req(method, p, opts) {
     body: opts.body ? JSON.stringify(opts.body) : undefined
   });
 }
+var ids = function (list) { return list.map(function (t) { return t.transaction_id; }); };
 var ok = function (body) { return { status: 200, body: body }; };
 
 // pair + link one Item with two accounts
@@ -113,15 +114,17 @@ assert.equal(p2b.accounts[0].current, 2000);
 assert.ok(calls.some(function (c) { return c.url.endsWith('/accounts/get'); }));
 script = [];
 
-// 3) new rows while unacked fold in with a new batch id; remove of a never-seen row cancels it
+// 3) new rows while unacked fold in with a new batch id; the phone may already have a1 and a2 (its
+// ack could have failed), so their removal and change are still reported
 script = [ok({ added: [tx('a3', 'chk', 7.01)], modified: [tx('a2', 'crd', 26)], removed: [{ transaction_id: 'a1', account_id: 'chk' }],
                next_cursor: 'c3', has_more: false, accounts: [] })];
 r = await handle(req('GET', '/pull', { headers: auth }), env, deps);
 var p3 = await r.json();
 assert.notEqual(p3.batchId, p1.batchId);
-assert.deepEqual(p3.added.map(function (t) { return t.transaction_id; }).sort(), ['a2', 'a3']);
-assert.equal(p3.added.filter(function (t) { return t.transaction_id === 'a2'; })[0].amount, 26);
-assert.equal(p3.removed.length, 0);
+assert.deepEqual(ids(p3.added), ['a3']);
+assert.deepEqual(ids(p3.modified), ['a2']);
+assert.equal(p3.modified[0].amount, 26);
+assert.deepEqual(ids(p3.removed), ['a1']);
 assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM batches').get().n, 1);
 
 // 4) a stale ack is refused and deletes nothing; the right ack empties the queue
@@ -189,5 +192,21 @@ assert.equal(m.modified.length, 0);
 assert.deepEqual(m.removed.map(function (t) { return t.transaction_id; }), ['z']);
 m = mergePayload(emptyPayload(), { added: [], modified: [tx('y', 'chk', 4)], removed: [] });
 assert.equal(m.modified.length, 1);
+// rows the phone cannot have yet still fold: a change updates the add, a removal cancels it
+var gone = [{ transaction_id: 'n', account_id: 'chk' }];
+m = mergePayload(emptyPayload(), { added: [tx('n', 'chk', 1)], modified: [tx('n', 'chk', 2)], removed: [] });
+assert.deepEqual([ids(m.added), m.added[0].amount, ids(m.modified)], [['n'], 2, []]);
+m = mergePayload(emptyPayload(), { added: [tx('n', 'chk', 1)], modified: [], removed: gone });
+assert.deepEqual([m.added.length, m.modified.length, m.removed.length], [0, 0, 0]);
+// removed while unacked, then added back: one row, sent as a change
+m = mergePayload({ added: [tx('n', 'chk', 1)], modified: [], removed: [] }, { added: [], modified: [], removed: gone });
+assert.deepEqual([ids(m.added), ids(m.removed)], [[], ['n']]);
+m = mergePayload(m, { added: [tx('n', 'chk', 3)], modified: [], removed: [] });
+assert.deepEqual([ids(m.added), ids(m.modified), ids(m.removed)], [[], ['n'], []]);
+assert.equal(m.modified[0].amount, 3);
+// changed twice while unacked: one row with the latest amount
+m = mergePayload(mergePayload({ added: [tx('n', 'chk', 1)], modified: [], removed: [] },
+  { added: [], modified: [tx('n', 'chk', 2)], removed: [] }), { added: [], modified: [tx('n', 'chk', 4)], removed: [] });
+assert.deepEqual([ids(m.added), ids(m.modified), m.modified[0].amount], [[], ['n'], 4]);
 
 console.log('worker-sync-test: ok');

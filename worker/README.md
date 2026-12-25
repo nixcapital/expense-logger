@@ -48,4 +48,4 @@ txn = { transaction_id, account_id, amount, iso_currency_code, date, authorized_
         personal_finance_category: {primary, detailed} | null }
 ```
 
-Rules the app can rely on: Plaid sign convention (positive = money out). Unacked rows are re-served until acked, merged with newer changes under a new `batchId` (a `removed` for a row the phone never received cancels the add). The app should `POST /ack` only after its own commit succeeded. The Worker keeps only encrypted tokens, cursors and the one unacked batch.
+Rules the app can rely on: Plaid sign convention (positive = money out). Unacked rows are re-served until acked, merged with newer changes under a new `batchId` (a change to an unacked row arrives as `modified` and its removal as `removed`, because the phone may have saved the row even if its ack failed; a `modified` id the phone doesn't have is a new row, and an unknown `removed` id is ignored). The app should `POST /ack` only after its own commit succeeded. The Worker keeps only encrypted tokens, cursors and the one unacked batch.

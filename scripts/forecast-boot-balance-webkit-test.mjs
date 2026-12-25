@@ -6,13 +6,15 @@ import assert from 'assert';
 import { webkit, devices } from 'playwright';
 import { createServer } from 'http';
 import { readFileSync, existsSync, mkdirSync } from 'fs';
-import { join, extname } from 'path';
+import { join, extname, dirname, resolve } from 'path';
+import { fileURLToPath } from 'url';
+import { tmpdir } from 'os';
 import { ownerShapeDataset } from './owner-shape-dataset.mjs';
 
 const PORT = 8912;
-const ROOT = '/workspace';
+const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const VIEWPORT = { width: 428, height: 926 };
-const OUT = '/cursor/stores/self/artifacts/hotfix-163';
+const OUT = process.env.EL_ARTIFACT_DIR || join(tmpdir(), 'el-artifacts', 'hotfix-163');
 
 const MIME = {
   '.html': 'text/html',
