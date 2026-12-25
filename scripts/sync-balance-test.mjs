@@ -1,6 +1,6 @@
 /**
  * Bank sync balances + Reconnect banner (Plaid G, #53). Mock Worker via Playwright route; fake data.
- * Run: node scripts/sync-balance-test.mjs   (EL_ROOT if not /workspace)
+ * Run: node scripts/sync-balance-test.mjs
  */
 import { chromium } from 'playwright';
 import { createServer } from 'http';
