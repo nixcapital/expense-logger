@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.8.2';
+  var APP_VERSION = '2.8.3';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var DEFAULT_ACCOUNT_CHECKING = 'acct-checking';
@@ -1087,26 +1087,17 @@
     var neg = false;
     if (/^\(.+\)$/.test(s)) {
       neg = true;
-      s = s.slice(1, -1).trim();
-    } else if (/^-/.test(s)) {
+      s = s.slice(1, -1);
+    }
+    s = s.replace(/[$\s]/g, '').replace(/^\u2212/, '-');
+    if (/^-/.test(s)) {
       neg = true;
-      s = s.replace(/^-+/, '');
+      s = s.slice(1);
     }
-    s = s.replace(/\$/g, '').replace(/\u00a0/g, ' ').replace(/\s/g, '');
-    var hasComma = s.indexOf(',') !== -1;
-    var hasDot = s.indexOf('.') !== -1;
-    if (hasComma && hasDot) {
-      s = s.replace(/,/g, '');
-    } else if (hasComma && !hasDot) {
-      s = s.replace(',', '.');
-    } else if (hasComma) {
-      s = s.replace(/,/g, '');
-    }
-    s = s.replace(/[^0-9.]/g, '');
-    if (!s || s === '.') return NaN;
-    if ((s.match(/\./g) || []).length > 1) return NaN;
+    if (/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(s)) s = s.replace(/,/g, ''); // 1,250 or 1,250.50
+    else if (/^\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.'); // 2378,42
+    if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
     var v = parseFloat(s);
-    if (isNaN(v)) return NaN;
     if (neg) v = -v;
     return Math.round(v * 100) / 100;
   }
@@ -1832,37 +1823,59 @@
   }
 
   // ---------- Recurring ----------
+  // Months are counted as year * 12 + month. postedThrough ('YYYY-MM') is the last month an item
+  // is done with, so a missed month is posted once and a deleted row does not come back.
+  function monthLabel(i) { return Math.floor(i / 12) + '-' + pad2(i % 12 + 1); }
+
+  // No postedThrough yet (item from an older version): an empty month could be one the user
+  // deleted on purpose, so only the current month is looked at. Catch-up starts from here.
+  function recurringPostedThrough(rec, current) {
+    var parts = /^(\d{4})-(\d{2})$/.exec(rec.postedThrough || '');
+    var last = parts ? +parts[1] * 12 + (+parts[2] - 1) : current - 1;
+    return Math.max(last, current - 12);
+  }
+
   function processRecurring() {
     if (recurringItems.length === 0) return;
     var now = new Date();
-    var y = now.getFullYear();
-    var m = now.getMonth();
-    var today = now.getDate();
-    var added = false;
+    var current = now.getFullYear() * 12 + now.getMonth();
+    var rows = [];
+    var marks = [];
 
     recurringItems.forEach(function (rec) {
-      if (rec.paused) return;
-      var already = entries.some(function (e) {
-        return e.recurringId === rec.id && isSameMonth(e.ts, y, m);
-      });
-      if (already) return;
-      if (today >= rec.dayOfMonth) {
+      var done = recurringPostedThrough(rec, current);
+      for (var i = done + 1; i <= current; i++) {
+        var y = Math.floor(i / 12);
+        var m = i % 12;
         var day = Math.min(rec.dayOfMonth, daysInMonth(y, m));
-        var d = new Date(y, m, day, 12, 0, 0, 0);
+        if (i === current && (rec.paused || now.getDate() < day)) break;
+        done = i;
+        if (rec.paused) continue; // months it was paused are not posted later
+        var already = entries.some(function (e) { return e.recurringId === rec.id && isSameMonth(e.ts, y, m); });
+        if (already) continue;
         var row = {
           id: uid(),
           amount: rec.amount,
           categoryId: rec.categoryId,
           note: rec.note || '',
-          ts: d.getTime(),
+          ts: new Date(y, m, day, 12, 0, 0, 0).getTime(),
           recurringId: rec.id
         };
         if (rec.accountId) row.accountId = rec.accountId;
-        entries.push(row);
-        added = true;
+        rows.push(row);
       }
+      if (rec.postedThrough !== monthLabel(done)) marks.push({ rec: rec, through: monthLabel(done) });
     });
-    if (added) saveEntries();
+
+    if (rows.length) {
+      var prev = entries;
+      entries = entries.concat(rows);
+      if (!saveEntries()) { entries = prev; return; }
+    }
+    if (marks.length) {
+      marks.forEach(function (k) { k.rec.postedThrough = k.through; });
+      saveRecurring();
+    }
   }
 
   // ---------- Migration ----------
@@ -4457,16 +4470,6 @@
     canvas.toBlob(function (blob) { cb(blob); }, 'image/png');
   }
 
-  function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
-
   function shareWrapped() {
     if (!wrappedMonth || !wrappedPayload) return;
     if (wrappedPayload.empty) { toast('Nothing to share'); return; }
@@ -5157,7 +5160,8 @@
         amount: entry.amount,
         categoryId: entry.categoryId,
         note: entry.note,
-        dayOfMonth: new Date(ts).getDate()
+        dayOfMonth: new Date(ts).getDate(),
+        postedThrough: monthLabel(new Date().getFullYear() * 12 + new Date().getMonth() - 1)
       };
       entry.recurringId = rec.id;
     }
@@ -5623,10 +5627,9 @@
   function excelSerialToTs(serial) {
     var n = parseFloat(serial);
     if (isNaN(n)) return null;
-    var ms = (n - 25569) * 86400000;
-    var d = new Date(ms);
-    d.setHours(12, 0, 0, 0);
-    return d.getTime();
+    // The serial is a calendar day, so read its UTC parts and rebuild that day at local noon.
+    var d = new Date((n - 25569) * 86400000);
+    return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12).getTime();
   }
   function parseAmountCell(v) {
     if (v == null || v === '') return NaN;
@@ -10931,6 +10934,7 @@
     DEFAULT_ACCOUNT_CHECKING: DEFAULT_ACCOUNT_CHECKING,
     DEFAULT_ACCOUNT_CHASE: DEFAULT_ACCOUNT_CHASE,
     parseMoneyInput: parseMoneyInput,
+    excelSerialToTs: excelSerialToTs,
     normalizeBalanceAsOfDate: normalizeBalanceAsOfDate,
     openBalanceSheet: openBalanceSheet,
     saveBalanceSheet: saveBalanceSheet,
