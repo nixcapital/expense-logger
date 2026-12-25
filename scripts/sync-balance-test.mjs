@@ -144,12 +144,29 @@ async function run() {
   assert.strictEqual(await link.inputValue('#worker'), WORKER);
   await link.fill('#code', 'fake-setup-code');
   await link.click('#go');
+  assert.strictEqual(linkBody, null, 'first time with this Worker: the code waits for a confirming tap');
+  assert.match(await link.textContent('#msg'), new RegExp(new URL(WORKER).host.replace(/\./g, '\\.')));
+  await link.click('#go');
   await link.waitForFunction(() => window.__plaidOpened === true);
   assert.deepStrictEqual(linkBody, { itemId: 'i2' });
   // success in update mode skips the account mapping
   await link.evaluate(() => window.__plaidCfg.onSuccess('public-sandbox-FAKE', {}));
   assert.ok(await link.locator('#map').isHidden(), 'no account mapping in update mode');
   assert.match(await link.textContent('#msg'), /Reconnected/);
+
+  // 5. A link naming another Worker is not filled in; the known one needs no second tap.
+  await link.goto(`http://127.0.0.1:${PORT}/link.html?update=i2&worker=${encodeURIComponent('https://evil.example.test')}`);
+  assert.strictEqual(await link.inputValue('#worker'), '');
+  assert.match(await link.textContent('#msg'), /different Worker/);
+  await link.goto(`http://127.0.0.1:${PORT}/link.html?update=i2&worker=${encodeURIComponent(WORKER)}`);
+  await link.fill('#code', 'fake-setup-code');
+  await link.click('#go');
+  await link.waitForFunction(() => window.__plaidOpened === true);
+  // Cancelling Plaid forgets the code but keeps the reconnect.
+  await link.evaluate(() => window.__plaidCfg.onExit(null, {}));
+  assert.ok(!(await link.evaluate(() => JSON.stringify(sessionStorage))).includes('fake-setup-code'), 'code forgotten on cancel');
+  assert.strictEqual(await link.inputValue('#code'), '');
+  assert.strictEqual(await link.evaluate(() => sessionStorage.getItem('elLink.update')), 'i2');
 
   assert.deepStrictEqual(errors, [], 'no page errors');
   await browser.close();
