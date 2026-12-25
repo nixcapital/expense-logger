@@ -129,7 +129,7 @@ async function run() {
   const httpServer = server();
   await new Promise((resolve) => httpServer.listen(PORT, resolve));
   const browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: VIEWPORT, colorScheme: 'dark' });
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: VIEWPORT, colorScheme: 'dark' });
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:' + PORT });
   const page = await context.newPage();
   const errors = [];

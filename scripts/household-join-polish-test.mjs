@@ -226,7 +226,7 @@ async function run() {
   await new Promise((r) => server.listen(PORT, r));
   const browser = await chromium.launch();
   const context = await browser.newContext({
-    viewport: { width: 428, height: 926 },
+    serviceWorkers: 'block', viewport: { width: 428, height: 926 },
     colorScheme: 'dark'
   });
   await mockWorker(context);
