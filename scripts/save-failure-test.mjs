@@ -1,5 +1,5 @@
 /**
- * A failed save must change nothing: no half-added rows, no "saved" message, form still open (#102).
+ * A failed save must change nothing: no half-added rows, no "saved" message, form still open (#102, #167).
  * Storage failures are simulated by making localStorage.setItem throw. Fake data only.
  * Run: node scripts/save-failure-test.mjs   (EL_ROOT to test another checkout)
  */
@@ -16,6 +16,10 @@ const ENTRIES = 'expenseLogger.entries.v1';
 const RECURRING = 'expenseLogger.recurring.v1';
 const ACCOUNTS = 'expenseLogger.accounts.v1';
 const RULES = 'expenseLogger.importRules.v1';
+const CATS = 'expenseLogger.categories.v1';
+const BUDGETS = 'expenseLogger.budgets.v1';
+const SETTINGS = 'expenseLogger.importSettings.v1';
+const OVERRIDES = 'expenseLogger.forecastOverrides.v1';
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
@@ -41,6 +45,7 @@ async function run() {
     };
   });
   const page = await context.newPage();
+  page.setDefaultTimeout(8000);
   const pageErrors = [];
   page.on('pageerror', (e) => pageErrors.push(String(e)));
 
@@ -223,6 +228,107 @@ async function run() {
     await fail();
     await page.evaluate(() => document.getElementById('recEditSaveBtn').click());
     assert.strictEqual((await stored(RECURRING))[0].amount, 55);
+  });
+
+  // The simpler actions share one rule: a failed save changes nothing and says so, and a retry works.
+  const raw = (key) => page.evaluate((k) => localStorage.getItem(k), key);
+  const click = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+  const setValue = (sel, v) => page.evaluate(([s, x]) => {
+    const el = document.querySelector(s);
+    if (el.type === 'checkbox') el.checked = x; else el.value = x;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, [sel, v]);
+  async function failsThenSaves(keys, act, onFail) {
+    const before = {};
+    for (const k of keys) before[k] = await raw(k);
+    for (const k of keys) {
+      await fail(k);
+      await clearToast();
+      await act();
+      assert.match(await toastText(), /not saved/i, 'says so when ' + k + ' fails');
+      for (const j of keys) assert.strictEqual(await raw(j), before[j], j + ' unchanged when ' + k + ' fails');
+      if (onFail) await onFail();
+    }
+    await fail();
+    await clearToast();
+    await act();
+    assert.doesNotMatch(await toastText(), /not saved/i, 'retry works');
+    for (const k of keys) assert.notStrictEqual(await raw(k), before[k], k + ' saved on retry');
+  }
+  const myCats = [
+    { id: 'bills', name: 'Bills', icon: 'boxes', color: '#adb5bd' }, { id: 'pets', name: 'Pets', icon: 'boxes', color: '#adb5bd' },
+    { id: 'other', name: 'Other', icon: 'boxes', color: '#adb5bd' }, { id: 'income', name: 'Income', icon: 'boxes', color: '#adb5bd' }
+  ];
+
+  await check('undo a delete: a failed save keeps Undo open, and trying again restores it', async () => {
+    await fresh({ [ENTRIES]: [seedEntry] });
+    await page.evaluate(() => window.ExpenseLoggerTest.openEntryEditor('e1'));
+    await click('#editDeleteBtn');
+    await page.waitForFunction(() => document.getElementById('undoToast').classList.contains('show')
+      || document.getElementById('destructiveConfirmScrim').classList.contains('show'));
+    if (await open('#destructiveConfirmScrim')) {
+      await page.waitForFunction(() => !document.getElementById('destructiveConfirmConfirmBtn').disabled);
+      await click('#destructiveConfirmConfirmBtn');
+    }
+    assert.strictEqual((await stored(ENTRIES)).length, 0);
+    await failsThenSaves([ENTRIES], () => click('#undoBtn'), async () => assert.ok(await open('#undoToast'), 'Undo still there'));
+    assert.strictEqual((await stored(ENTRIES))[0].id, 'e1');
+  });
+
+  await check('category: add, edit and delete', async () => {
+    await fresh({ [CATS]: myCats, [BUDGETS]: { pets: 40 }, [ENTRIES]: [{ ...seedEntry, categoryId: 'pets' }],
+      [RECURRING]: [{ id: 'r1', amount: 50, categoryId: 'pets', note: 'Fake Vet', dayOfMonth: 15, paused: true }] });
+    await click('[data-edit="pets"]');
+    await page.fill('#catNameInput', 'Animals');
+    await failsThenSaves([CATS], () => click('#catSaveBtn'), async () => assert.ok(await open('#catModal'), 'sheet stays open'));
+    await click('#addCategoryBtn');
+    await page.fill('#catNameInput', 'Travel');
+    await failsThenSaves([CATS], () => click('#catSaveBtn'));
+    assert.strictEqual((await stored(CATS)).filter((c) => c.name === 'Travel').length, 1, 'added once');
+    await failsThenSaves([ENTRIES, RECURRING, CATS, BUDGETS], async () => {
+      await click('[data-del="pets"]');
+      await page.waitForFunction(() => !document.getElementById('destructiveConfirmConfirmBtn').disabled);
+      await click('#destructiveConfirmConfirmBtn');
+    });
+    assert.strictEqual((await stored(ENTRIES))[0].categoryId, 'other');
+  });
+
+  await check('budgets: in Settings and in the budget sheet', async () => {
+    await fresh({ [CATS]: myCats, [BUDGETS]: { bills: 40 } });
+    const shown = () => page.inputValue('[data-budget-cat="bills"]');
+    await failsThenSaves([BUDGETS], () => setValue('[data-budget-cat="bills"]', '90'), async () => assert.strictEqual(await shown(), '40'));
+    await click('#editBudgetsBtn');
+    await setValue('[data-modal-budget="bills"]', '120');
+    await failsThenSaves([BUDGETS], () => click('#budgetSaveBtn'), async () => assert.ok(await open('#budgetModal'), 'sheet stays open'));
+    assert.strictEqual(JSON.parse(await raw(BUDGETS)).bills, 120);
+  });
+
+  await check('delete a recurring item or an import rule, and the card payments switch', async () => {
+    await fresh({ [RECURRING]: [{ id: 'r1', amount: 50, categoryId: 'bills', note: 'Gym', dayOfMonth: 15, paused: true }],
+      [RULES]: [{ id: 'rule1', pattern: 'fake mart', categoryId: 'bills' }] });
+    await failsThenSaves([RECURRING], () => click('[data-del-rec="r1"]'));
+    await failsThenSaves([RULES], () => click('[data-del-rule="rule1"]'));
+    await failsThenSaves([SETTINGS], () => setValue('#countCardPayments', true),
+      async () => assert.strictEqual(await page.isChecked('#countCardPayments'), false, 'switch goes back'));
+  });
+
+  await check('forecast: edit, skip and reset an item', async () => {
+    await fresh({ [ACCOUNTS]: seedAccounts.map((a) => ({ ...a, currentBalance: 5000, balanceAsOf: new Date().toLocaleDateString('en-CA') })),
+      [RECURRING]: [{ id: 'r1', amount: 50, categoryId: 'bills', note: 'Gym', dayOfMonth: 15, accountId: 'acct-checking' }] });
+    const edit = async () => {
+      await page.evaluate(() => window.ExpenseLoggerTest.openForecastScreen());
+      await page.waitForSelector('#forecastUpcomingList [data-forecast-item]', { state: 'attached' });
+      await click('#forecastUpcomingList [data-forecast-item]');
+      assert.ok(await open('#forecastItemEditModal'));
+    };
+    const stays = async () => assert.ok(await open('#forecastItemEditModal'), 'sheet stays open');
+    await edit();
+    await page.fill('#forecastItemAmountInput', '75');
+    await failsThenSaves([OVERRIDES], () => click('#forecastItemEditSaveBtn'), stays);
+    await edit();
+    await failsThenSaves([OVERRIDES], () => page.evaluate(() => window.ExpenseLoggerTest.skipForecastOccurrence()), stays);
+    await edit();
+    await failsThenSaves([OVERRIDES], () => page.evaluate(() => window.ExpenseLoggerTest.resetForecastItemOverride()), stays);
   });
 
   assert.deepStrictEqual(pageErrors, [], 'no page errors');

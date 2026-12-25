@@ -779,7 +779,7 @@
     return [];
   }
   function saveImportRules() {
-    try { setLedgerItem(IMPORT_RULES_KEY, importRules); } catch (e) {}
+    try { setLedgerItem(IMPORT_RULES_KEY, importRules); return true; } catch (e) { return false; }
   }
   function loadImportSettings() {
     try {
@@ -792,7 +792,7 @@
     return { countCardPayments: false };
   }
   function saveImportSettings() {
-    try { setLedgerItem(IMPORT_SETTINGS_KEY, importSettings); } catch (e) {}
+    try { setLedgerItem(IMPORT_SETTINGS_KEY, importSettings); return true; } catch (e) { return false; }
   }
   function loadEntries() {
     try {
@@ -962,6 +962,33 @@
       : 'Not saved. Storage is full or blocked.';
   }
 
+  /**
+   * Runs `change`, then every save in `saves`. If one fails, the old data goes back and the user is told.
+   * `change` must swap in new lists or objects, never edit the current ones in place.
+   */
+  function commitChange(change, saves) {
+    var prev = {
+      entries: entries, categories: categories, budgets: budgets, recurring: recurringItems, rules: importRules,
+      settings: importSettings, overrides: forecastOverrides, oneOffs: forecastCountedOneOffs
+    };
+    change();
+    var failed = null;
+    saves.some(function (save) { if (!save()) failed = save; return !!failed; });
+    if (!failed) return true;
+    entries = prev.entries; categories = prev.categories; budgets = prev.budgets; recurringItems = prev.recurring;
+    importRules = prev.rules; importSettings = prev.settings;
+    forecastOverrides = prev.overrides; forecastCountedOneOffs = prev.oneOffs;
+    saves.forEach(function (save) { save(); });
+    toast(saveFailedMessage(failed === saveEntries ? STORAGE_KEY : failed === saveCategories ? CATS_KEY : ''));
+    return false;
+  }
+
+  function withKey(obj, key, value) {
+    var out = Object.assign({}, obj);
+    if (value === undefined) delete out[key]; else out[key] = value;
+    return out;
+  }
+
   // Swap in an edited copy of an account; put the old one back if the save fails.
   function commitAccount(acct, staged) {
     var prev = accounts;
@@ -1002,7 +1029,7 @@
   }
 
   function saveForecastOverrides() {
-    try { setLedgerItem(FORECAST_OVERRIDES_KEY, forecastOverrides); } catch (e) {}
+    try { setLedgerItem(FORECAST_OVERRIDES_KEY, forecastOverrides); return true; } catch (e) { return false; }
   }
 
   function refreshForecastOverridesFromStorage() {
@@ -1027,7 +1054,7 @@
   }
 
   function saveForecastCountedOneOffs() {
-    try { setLedgerItem(FORECAST_ONEOFFS_KEY, forecastCountedOneOffs); } catch (e) {}
+    try { setLedgerItem(FORECAST_ONEOFFS_KEY, forecastCountedOneOffs); return true; } catch (e) { return false; }
   }
 
   function forecastCountedOneOffsList() {
@@ -1530,7 +1557,6 @@
     return out;
   }
 
-  /** Meta for a restored data set: only the device-owned backup fields survive. */
   /** The full backup: everything in format 2 plus receipt photos. The household copy stays on format 2. */
   function buildFullBackupDocument() {
     return idbAll().then(function (receipts) {
@@ -1549,6 +1575,7 @@
     } catch (e) { return null; }
   }
 
+  /** Meta for a restored data set: only the device-owned backup fields and the cushion survive. */
   function deviceBackupMetaJson(deviceFields, backupCushion) {
     var meta = {};
     var cushion = backupCushion != null ? backupCushion : (deviceFields && deviceFields.forecastCushion);
@@ -2780,13 +2807,13 @@
       card.remove();
     });
     card.querySelector('[data-bulk-apply]').addEventListener('click', function () {
-      entries.forEach(function (e) {
-        if (merchantMatchKey(e.note || e.bankText) !== p.merchantKey) return;
-        e.categoryId = p.categoryId;
-      });
+      if (!commitChange(function () {
+        entries = entries.map(function (e) {
+          return merchantMatchKey(e.note || e.bankText) === p.merchantKey ? withKey(e, 'categoryId', p.categoryId) : e;
+        });
+      }, [saveEntries])) return;
       upsertImportRule(p.merchantKey, { categoryId: p.categoryId, isTransfer: false, countAsSpending: true });
       pendingBulkRecategorize = null;
-      saveEntries();
       renderAll();
       toast('Updated matching entries');
     });
@@ -2989,8 +3016,8 @@
       return;
     }
     if (pendingDelete) {
-      entries.push(pendingDelete);
-      saveEntries();
+      // On failure Undo stays open, so it can be tried again.
+      if (!commitChange(function () { entries = entries.concat(pendingDelete); }, [saveEntries])) return;
       renderAll();
       toast('Restored');
     }
@@ -5026,20 +5053,12 @@
       onConfirm: function () {
         hideDestructiveConfirm();
         var move = function (x) { return x.categoryId === id ? Object.assign({}, x, { categoryId: fallbackId }) : x; };
-        var prevEntries = entries;
-        var prevRecurring = recurringItems;
-        entries = entries.map(move);
-        recurringItems = recurringItems.map(move);
-        if (!saveEntries() || !saveRecurring()) {
-          entries = prevEntries;
-          recurringItems = prevRecurring;
-          saveEntries();
-          toast(saveFailedMessage(STORAGE_KEY));
-          return;
-        }
-        categories = categories.filter(function (c) { return c.id !== id; });
-        delete budgets[id];
-        saveCategories(); saveBudgets();
+        if (!commitChange(function () {
+          entries = entries.map(move);
+          recurringItems = recurringItems.map(move);
+          categories = categories.filter(function (c) { return c.id !== id; });
+          budgets = withKey(budgets, id);
+        }, [saveEntries, saveRecurring, saveCategories, saveBudgets])) return;
         renderAll(); rebuildFilterDropdowns();
         renderCategoryList(); renderBudgetSettings(); renderRecurringList();
         toast('Category deleted');
@@ -5118,16 +5137,18 @@
   $('catSaveBtn').addEventListener('click', function () {
     var name = $catNameInput.value.trim();
     if (!name) { toast('Enter a category name'); return; }
-    if (editingCategoryId) {
-      var cat = null;
-      for (var i = 0; i < categories.length; i++) if (categories[i].id === editingCategoryId) { cat = categories[i]; break; }
-      if (cat) { cat.name = name; cat.icon = selectedIconId; cat.color = selectedColor; }
-    } else {
-      var newId = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || uid();
+    var newId = null;
+    if (!editingCategoryId) {
+      newId = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || uid();
       if (categories.some(function (c) { return c.id === newId; })) newId = newId + '-' + uid().slice(0, 4);
-      categories.push({ id: newId, name: name, emoji: '📦', icon: selectedIconId, color: selectedColor });
     }
-    saveCategories();
+    if (!commitChange(function () {
+      categories = editingCategoryId
+        ? categories.map(function (c) {
+          return c.id === editingCategoryId ? Object.assign({}, c, { name: name, icon: selectedIconId, color: selectedColor }) : c;
+        })
+        : categories.concat({ id: newId, name: name, emoji: '📦', icon: selectedIconId, color: selectedColor });
+    }, [saveCategories])) return;
     closeCategoryModal();
     buildCategoryButtons(); rebuildFilterDropdowns();
     renderCategoryList(); renderBudgetSettings(); renderAll();
@@ -5144,6 +5165,11 @@
       + attr + '="' + catId + '" value="' + (value || '') + '"></div></div>';
   }
 
+  function budgetValue(input) {
+    var v = parseFloat(input.value);
+    return isNaN(v) || v <= 0 ? undefined : Math.round(v * 100) / 100;
+  }
+
   function renderBudgetSettings() {
     var html = '';
     budgetCategories().forEach(function (c) {
@@ -5153,10 +5179,8 @@
     Array.prototype.forEach.call($budgetSettings.querySelectorAll('[data-budget-cat]'), function (input) {
       input.addEventListener('change', function () {
         var catId = input.dataset.budgetCat;
-        var v = parseFloat(input.value);
-        if (isNaN(v) || v <= 0) delete budgets[catId];
-        else budgets[catId] = Math.round(v * 100) / 100;
-        saveBudgets();
+        var ok = commitChange(function () { budgets = withKey(budgets, catId, budgetValue(input)); }, [saveBudgets]);
+        if (!ok) input.value = budgets[catId] || '';
         renderCategoryList();
       });
     });
@@ -5170,13 +5194,11 @@
   });
   $('budgetCancelBtn').addEventListener('click', function () { $budgetModal.classList.remove('show'); });
   $('budgetSaveBtn').addEventListener('click', function () {
-    Array.prototype.forEach.call($budgetEditList.querySelectorAll('[data-modal-budget]'), function (input) {
-      var catId = input.dataset.modalBudget;
-      var v = parseFloat(input.value);
-      if (isNaN(v) || v <= 0) delete budgets[catId];
-      else budgets[catId] = Math.round(v * 100) / 100;
-    });
-    saveBudgets();
+    if (!commitChange(function () {
+      Array.prototype.forEach.call($budgetEditList.querySelectorAll('[data-modal-budget]'), function (input) {
+        budgets = withKey(budgets, input.dataset.modalBudget, budgetValue(input));
+      });
+    }, [saveBudgets])) return;
     $budgetModal.classList.remove('show');
     renderAll(); renderBudgetSettings(); renderCategoryList();
     toast('Budgets saved');
@@ -5208,8 +5230,10 @@
     });
     Array.prototype.forEach.call($recurringList.querySelectorAll('[data-del-rec]'), function (btn) {
       btn.addEventListener('click', function () {
-        recurringItems = recurringItems.filter(function (r) { return r.id !== btn.dataset.delRec; });
-        saveRecurring(); renderRecurringList();
+        if (!commitChange(function () {
+          recurringItems = recurringItems.filter(function (r) { return r.id !== btn.dataset.delRec; });
+        }, [saveRecurring])) return;
+        renderRecurringList();
         toast('Recurring expense removed');
       });
     });
@@ -7284,8 +7308,9 @@
     $importRulesList.innerHTML = html;
     Array.prototype.forEach.call($importRulesList.querySelectorAll('[data-del-rule]'), function (btn) {
       btn.addEventListener('click', function () {
-        importRules = importRules.filter(function (x) { return x.id !== btn.dataset.delRule; });
-        saveImportRules();
+        commitChange(function () {
+          importRules = importRules.filter(function (x) { return x.id !== btn.dataset.delRule; });
+        }, [saveImportRules]);
         renderImportRulesList();
       });
     });
@@ -7588,8 +7613,10 @@
   var $countCardPayments = $('countCardPayments');
   if ($countCardPayments) {
     $countCardPayments.addEventListener('change', function () {
-      importSettings.countCardPayments = $countCardPayments.checked;
-      saveImportSettings();
+      commitChange(function () {
+        importSettings = withKey(importSettings, 'countCardPayments', $countCardPayments.checked);
+      }, [saveImportSettings]);
+      $countCardPayments.checked = !!importSettings.countCardPayments;
     });
   }
 
@@ -8084,7 +8111,10 @@
       s.needsReconnect = (d.needsReconnect || []).filter(function (x) { return typeof x === 'string' && x; }).map(function (x) { return { itemId: x }; });
       // A failing item sends no accounts, so remember each item's label from earlier good pulls.
       var names = s.itemLabels || {};
-      (d.accounts || []).forEach(function (a) { if (a && a.itemId && a.appAccountId) names[a.itemId] = a.appAccountId === DEFAULT_ACCOUNT_CHASE ? 'Chase card' : 'Checking'; });
+      (d.accounts || []).forEach(function (a) { if (!a || !a.itemId || !a.appAccountId) return;
+        var acct = getAccount(a.appAccountId);
+        names[a.itemId] = acct ? acct.name : a.appAccountId === DEFAULT_ACCOUNT_CHASE ? 'Chase card' : 'Checking';
+      });
       s.itemLabels = names;
       s.needsReconnect.forEach(function (x) { x.label = names[x.itemId] || 'Bank'; });
       s.failedLabels = (d.errors || []).map(function (x) { return (x && names[x.itemId]) || 'A bank account'; })
@@ -9691,17 +9721,15 @@
         var key = tog.getAttribute('data-oneoff-key');
         var item = possibleOneOffByKey(key);
         if (!item) return;
-        if (forecastCountedOneOffs[key]) delete forecastCountedOneOffs[key];
-        else {
-          forecastCountedOneOffs[key] = {
+        if (!commitChange(function () {
+          forecastCountedOneOffs = withKey(forecastCountedOneOffs, key, forecastCountedOneOffs[key] ? undefined : {
             oneOffKey: key,
             label: item.label,
             amount: item.amount,
             dayOfMonth: item.dayOfMonth,
             lastTs: item.ts
-          };
-        }
-        saveForecastCountedOneOffs();
+          });
+        }, [saveForecastCountedOneOffs])) return;
         renderHomeForecastCard();
         renderForecastScreen();
         openForecastDetailSheet('bills');
@@ -10074,6 +10102,18 @@
     if (m) m.classList.add('show');
   }
 
+  // Saves (or, with undefined, removes) one forecast edit and closes the sheet. On failure the sheet stays open.
+  function commitForecastOverride(storageKey, value, doneText) {
+    if (!commitChange(function () { forecastOverrides = withKey(forecastOverrides, storageKey, value); }, [saveForecastOverrides])) return;
+    editingForecastItemKey = null;
+    editingForecastOccurrenceTs = null;
+    var m = $('forecastItemEditModal');
+    if (m) m.classList.remove('show');
+    renderHomeForecastCard();
+    if (forecastScreenOpen) renderForecastScreen();
+    toast(doneText);
+  }
+
   function saveForecastItemOverride() {
     if (!editingForecastItemKey) return;
     var amt = parseFloat($('forecastItemAmountInput') && $('forecastItemAmountInput').value);
@@ -10093,54 +10133,29 @@
       scope: forecastEditScope
     };
     if (forecastEditScope === 'once') payload.applyFromTs = editingForecastOccurrenceTs;
-    forecastOverrides[storageKey] = payload;
-    saveForecastOverrides();
-    editingForecastItemKey = null;
-    editingForecastOccurrenceTs = null;
-    var m = $('forecastItemEditModal');
-    if (m) m.classList.remove('show');
-    renderHomeForecastCard();
-    if (forecastScreenOpen) renderForecastScreen();
-    toast('Forecast updated');
+    commitForecastOverride(storageKey, payload, 'Forecast updated');
   }
 
   function resetForecastItemOverride() {
     if (!editingForecastItemKey) return;
-    var storageKey = forecastOverrideStorageKey(editingForecastItemKey);
-    delete forecastOverrides[storageKey];
-    saveForecastOverrides();
-    editingForecastItemKey = null;
-    editingForecastOccurrenceTs = null;
-    var m = $('forecastItemEditModal');
-    if (m) m.classList.remove('show');
-    renderHomeForecastCard();
-    if (forecastScreenOpen) renderForecastScreen();
-    toast('Reset to detected schedule');
+    commitForecastOverride(forecastOverrideStorageKey(editingForecastItemKey), undefined, 'Reset to detected schedule');
   }
 
   function skipForecastOccurrence() {
     if (!editingForecastItemKey || editingForecastOccurrenceTs == null) return;
     var storageKey = forecastOverrideStorageKey(editingForecastItemKey);
-    var o = forecastOverrides[storageKey] || {
+    var o = Object.assign({}, forecastOverrides[storageKey] || {
       label: (editingForecastItemMeta || {}).label,
       kind: (editingForecastItemMeta || {}).kind,
       categoryId: (editingForecastItemMeta || {}).categoryId,
       scope: 'once',
       applyFromTs: editingForecastOccurrenceTs
-    };
+    });
     o.scope = 'once';
     o.applyFromTs = editingForecastOccurrenceTs;
-    o.skipped = o.skipped || [];
+    o.skipped = (o.skipped || []).slice();
     if (o.skipped.indexOf(editingForecastOccurrenceTs) === -1) o.skipped.push(editingForecastOccurrenceTs);
-    forecastOverrides[storageKey] = o;
-    saveForecastOverrides();
-    editingForecastItemKey = null;
-    editingForecastOccurrenceTs = null;
-    var m = $('forecastItemEditModal');
-    if (m) m.classList.remove('show');
-    renderHomeForecastCard();
-    if (forecastScreenOpen) renderForecastScreen();
-    toast('Skipped this occurrence');
+    commitForecastOverride(storageKey, o, 'Skipped this occurrence');
   }
 
   function renderForecastUpcoming(sim, cushion) {
