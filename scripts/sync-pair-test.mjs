@@ -35,6 +35,7 @@ async function mockWorker(context) {
     const body = req.postData() ? JSON.parse(req.postData()) : {};
     calls.push({ path, auth: req.headers()['authorization'] || '', body });
     const reply = (status, data) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
+    if (path === '/pair') await new Promise((r) => setTimeout(r, 300));
     if (path === '/pair') return body.setupCode === 'fake-setup-code' ? reply(200, { deviceToken: TOKEN }) : reply(401, { error: 'bad_setup_code' });
     if (path === '/disconnect') return req.headers()['authorization'] === 'Bearer ' + TOKEN ? reply(200, { ok: true }) : reply(401, { error: 'unauthorized' });
     return reply(404, { error: 'not_found' });
@@ -74,7 +75,9 @@ async function run() {
   await page.fill('#bankSyncUrl', WORKER + '/');
   await page.fill('#bankSyncCode', 'wrong-code');
   await page.click('#bankSyncPairBtn');
+  assert.strictEqual(await page.getAttribute('#bankSyncPairBtn', 'aria-busy'), 'true', 'the tapped button shows it is working');
   await page.waitForFunction(() => /not accepted/.test(document.getElementById('toast').textContent));
+  assert.strictEqual(await page.getAttribute('#bankSyncPairBtn', 'aria-busy'), null, 'and can be tapped again after a failure');
   assert.strictEqual(await page.evaluate((k) => localStorage.getItem(k), SYNC_KEY), null, 'bad code stores nothing');
 
   // Right code: key holds {workerUrl, deviceToken, pairedAt}; setup code is not kept.

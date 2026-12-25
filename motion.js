@@ -204,5 +204,15 @@
     btn._swapTimer = setTimeout(function () { btn.classList.remove('is-done'); }, 1600);
   }
 
-  window.Motion = { reduced: reduced, shake: shake, pulse: pulse, roll: roll, stagger: stagger, expand: expand, collapse: collapse, reveal: reveal, decode: decode, swapToCheck: swapToCheck };
+  /** The button that was tapped waits, in place, until the work is over. */
+  function busy(btn, promise) {
+    if (!btn || !promise || !promise.then) return promise;
+    btn.classList.add('is-busy');
+    btn.setAttribute('aria-busy', 'true');
+    var done = function () { btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); };
+    promise.then(done, done);
+    return promise;
+  }
+
+  window.Motion = { busy: busy, reduced: reduced, shake: shake, pulse: pulse, roll: roll, stagger: stagger, expand: expand, collapse: collapse, reveal: reveal, decode: decode, swapToCheck: swapToCheck };
 })();

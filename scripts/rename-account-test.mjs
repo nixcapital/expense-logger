@@ -64,7 +64,7 @@ try {
   await bank.scrollIntoViewIfNeeded();
   await bank.fill('Joint');
   await bank.press('Enter');
-  assert.ok((await page.innerText('#balanceSheetAccount')).startsWith('Joint'));
+  assert.strictEqual(await page.innerText('#balanceSheetTitle'), 'Joint');
   await page.click('#balanceSheetClose');
 
   assert.deepStrictEqual(await page.locator('#settingsAccountsList .settings-account-name').allInnerTexts(), ['Joint', 'Freedom']);

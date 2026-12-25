@@ -1598,6 +1598,7 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 /* While something loads its place is held in the final shape */
 @keyframes m-skeleton { 50% { opacity: .55; } }
 .is-loading.receipt-thumb, .is-loading.receipt-modal-img { background: var(--raised); animation: m-skeleton 1.2s ease-in-out infinite; }
+.is-busy { opacity: .7; pointer-events: none; animation: m-skeleton 1.2s ease-in-out infinite; }
 ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 250ms; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
 /* The card keeps its size and fades while its box grows; the tab bar stays on top */
 ::view-transition-old(m-expand), ::view-transition-new(m-expand) { height: 100%; width: 100%; object-fit: none; object-position: left top; }
