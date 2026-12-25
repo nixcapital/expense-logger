@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.24.0">
-<link rel="stylesheet" href="icon-animations.css?v=2.24.0">
+<link rel="stylesheet" href="styles.css?v=2.25.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.25.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -165,6 +165,7 @@
     <p class="forecast-empty-title" id="forecastEmptyTitle">Set your checking balance</p>
     <p class="forecast-empty-text" id="forecastEmptyText">Add the balance from your bank app so we can project cash flow.</p>
     <button type="button" class="save-btn" id="forecastEmptySetBtn">Set balance</button>
+    <button type="button" class="save-btn" id="forecastEmptyImportBtn" hidden>Import transactions</button>
   </div>
 
   <div id="forecastMain" hidden>
@@ -964,7 +965,7 @@
 </div>
 
 <!-- Modal: forecast category detail -->
-<div class="modal-overlay sheet modal-front" id="forecastDetailSheet">
+<div class="modal-overlay sheet modal-front" id="forecastDetailSheet" aria-label="Forecast details">
   <div class="modal sheet-modal forecast-detail-modal">
     <div class="sheet-grabber" aria-hidden="true"></div>
     <button type="button" class="forecast-detail-close" id="forecastDetailCloseBtn" aria-label="Close">&times;</button>
@@ -1016,7 +1017,7 @@
 </div>
 
 <!-- Modal: other-account transfer detail -->
-<div class="modal-overlay sheet modal-front" id="otherTransferSheet">
+<div class="modal-overlay sheet modal-front" id="otherTransferSheet" aria-label="Transfer">
   <div class="modal sheet-modal other-transfer-sheet">
     <div class="sheet-grabber" aria-hidden="true"></div>
     <div id="otherTransferSheetBody"></div>
@@ -1141,14 +1142,14 @@
   </div>
 </div>
 
-<script src="icon-system.js?v=2.24.0"></script>
-<script src="forecast.js?v=2.24.0"></script>
-<script src="wrapped.js?v=2.24.0"></script>
-<script src="brief.js?v=2.24.0"></script>
-<script src="household-crypto.js?v=2.24.0"></script>
-<script src="motion.js?v=2.24.0"></script>
-<script src="touch.js?v=2.24.0"></script>
-<script src="app.js?v=2.24.0"></script>
+<script src="icon-system.js?v=2.25.0"></script>
+<script src="forecast.js?v=2.25.0"></script>
+<script src="wrapped.js?v=2.25.0"></script>
+<script src="brief.js?v=2.25.0"></script>
+<script src="household-crypto.js?v=2.25.0"></script>
+<script src="motion.js?v=2.25.0"></script>
+<script src="touch.js?v=2.25.0"></script>
+<script src="app.js?v=2.25.0"></script>
 <script>
 (function () {
   'use strict';

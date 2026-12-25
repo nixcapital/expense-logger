@@ -79,8 +79,11 @@ try {
   await page.click('#editBudgetsBtn');
   await page.waitForSelector('#budgetModal.show');
   await page.locator('#budgetSaveBtn').click({ trial: true }); // the sheet has stopped moving
-  const label = await box('#budgetEditList .budget-settings-field:first-child .budget-row-label');
-  const input = await box('#budgetEditList .budget-settings-field:first-child input');
+  // Both at once: read one after the other, a sheet still settling puts them on different lines.
+  const [label, input] = await page.evaluate(() => ['.budget-row-label', 'input'].map((s) => {
+    const r = document.querySelector('#budgetEditList .budget-settings-field:first-child ' + s).getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  }));
   assert.ok(Math.abs((label.y + label.height / 2) - (input.y + input.height / 2)) < 2, 'one line per budget');
   assert.ok(input.height >= 44, 'budget field is easy to tap');
   assert.ok(Math.abs(await right('#budgetSaveBtn') - await right('#budgetEditList')) <= 1, 'Save sits at the right edge');

@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.24.0';
+  var APP_VERSION = '2.25.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -2214,12 +2214,36 @@
     return row;
   }
 
+  /** An empty list says so, with the one thing to do about it. */
+  function emptyHTML(text, action, label) {
+    return '<div class="empty">' + text + (action && !(isViewMode() && action !== 'clear')
+      ? '<button type="button" class="btn-secondary" data-empty-action="' + action + '">' + label + '</button>' : '') + '</div>';
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('[data-empty-action]');
+    if (!btn) return;
+    var action = btn.dataset.emptyAction;
+    if (action === 'clear') {
+      uiState.activityAccountId = '';
+      if (/^month-/.test(uiState.activityRange)) uiState.activityRange = 'this-month';
+      $searchInput.value = '';
+      $filterCategory.value = '';
+      $filterType.value = 'all';
+      saveUI();
+      renderEntries();
+    } else if (action === 'all') setActivityRange('all');
+    else {
+      switchTab('add');
+      if (action === 'recurring') $recurring.checked = true;
+    }
+  });
+
   function renderRecent() {
     var recent = entries.filter(function (e) { return entryCountsAsSpending(e); })
       .sort(function (a, b) { return b.ts - a.ts; }).slice(0, 5);
     $('viewAllBtn').hidden = recent.length === 0;
     if (recent.length === 0) {
-      $recentEl.innerHTML = '<div class="empty">No expenses yet. Tap + to add one.</div>';
+      $recentEl.innerHTML = emptyHTML('No expenses yet.', 'add', 'Add expense');
       return;
     }
     var frag = document.createDocumentFragment();
@@ -2654,6 +2678,11 @@
     });
   }
 
+  function activityIsNarrowed() {
+    return !!($searchInput.value.trim() || getAccount(uiState.activityAccountId) || $filterCategory.value
+      || $filterType.value !== 'all' || /^month-/.test(uiState.activityRange));
+  }
+
   function updateActivityFilterBtnState() {
     if (!$activityFilterBtn) return;
     var active = !!getAccount(uiState.activityAccountId) || !!($filterCategory && $filterCategory.value)
@@ -2756,7 +2785,9 @@
     renderActivitySummary(displayItems);
     if ($entriesCt) $entriesCt.textContent = list.length === 1 ? '1 item' : list.length + ' items';
     if (displayItems.length === 0) {
-      $entriesEl.innerHTML = '<div class="empty">No matching expenses.<br>Try changing filters.</div>';
+      $entriesEl.innerHTML = !entries.length ? emptyHTML('No expenses yet.', 'add', 'Add expense')
+        : activityIsNarrowed() ? emptyHTML('Nothing matches.', 'clear', 'Clear filters')
+        : emptyHTML('Nothing in this time yet.', 'all', 'Show all');
       return;
     }
     var frag = document.createDocumentFragment();
@@ -4808,7 +4839,7 @@
         }
       }
     } else {
-      html += '<div class="empty">No transactions this month.</div>';
+      html += entries.length ? emptyHTML('No transactions this month.') : emptyHTML('No expenses yet.', 'add', 'Add expense');
     }
     html += '</div>';
     html += reportIncomeHTML(y, m);
@@ -5167,7 +5198,7 @@
     $('recurringTotal').innerHTML = '<span>Every month</span><span>'
       + fmtMoneyDisplay(active.reduce(function (sum, r) { return sum + r.amount; }, 0)) + '</span>';
     if (recurringItems.length === 0) {
-      $recurringList.innerHTML = '<div class="empty">Nothing recurring yet. Turn on Recurring monthly when you add an expense.</div>';
+      $recurringList.innerHTML = emptyHTML('Nothing recurring yet.', 'recurring', 'Add recurring expense');
       return;
     }
     var html = '';
@@ -9726,6 +9757,8 @@
     if (!checking || typeof checking.currentBalance !== 'number') {
       if (empty) empty.hidden = false;
       if (main) main.hidden = true;
+      $('forecastEmptySetBtn').hidden = false;
+      $('forecastEmptyImportBtn').hidden = true;
       if ($('forecastEmptyTitle')) $('forecastEmptyTitle').textContent = 'Set your checking balance';
       if ($('forecastEmptyText')) $('forecastEmptyText').textContent = 'Add the balance from your bank app so we can project cash flow.';
       return;
@@ -9734,6 +9767,8 @@
     if (checkingEntries.length < 3) {
       if (empty) empty.hidden = false;
       if (main) main.hidden = true;
+      $('forecastEmptySetBtn').hidden = true;
+      $('forecastEmptyImportBtn').hidden = isViewMode();
       if ($('forecastEmptyTitle')) $('forecastEmptyTitle').textContent = 'Need more checking history';
       if ($('forecastEmptyText')) $('forecastEmptyText').textContent = 'Import a few weeks of checking transactions so we can detect bills, paychecks, and spending pace.';
       return;
@@ -10378,7 +10413,7 @@
         html += '<button type="button" class="settings-account-row settings-account-row-btn" data-balance-acct="' + escHtml(a.id) + '">';
         html += '<div class="settings-account-main">' + accountMiniIconHTML(a) + '<div><div class="settings-account-name">' + escHtml(a.name) + '</div>';
         html += '<div class="settings-account-sub">Bank account</div></div></div>';
-        html += '<span class="settings-value">' + (typeof a.currentBalance === 'number' ? fmtMoneyDisplay(a.currentBalance) : 'Set balance') + '</span><span class="chevron" aria-hidden="true">›</span></button>';
+        html += (typeof a.currentBalance === 'number' ? '<span class="settings-value">' + fmtMoneyDisplay(a.currentBalance) : '<span class="settings-value is-unset">Set balance') + '</span><span class="chevron" aria-hidden="true">›</span></button>';
       } else if (a.type === 'credit_card') {
         var sub = 'Credit card';
         if (checking) sub += ' · paid from ' + checking.name;
@@ -10393,7 +10428,7 @@
           html += '<div class="settings-account-owed"><span class="settings-account-owed-amt">' + formatCardOwedLabel(owed) + '</span>';
           html += '<span class="settings-account-owed-label">owed</span></div>';
         } else {
-          html += '<span class="settings-account-sub">Set balance</span>';
+          html += '<span class="settings-value is-unset">Set balance</span>';
         }
         html += '<span class="chevron" aria-hidden="true">›</span></button>';
       }
@@ -10627,6 +10662,7 @@
     var c = getCheckingAccount();
     if (c) openBalanceSheet(c.id);
   });
+  $('forecastEmptyImportBtn').addEventListener('click', function () { $importFileInput.click(); });
   var $forecastEmptySetBtn = $('forecastEmptySetBtn');
   if ($forecastEmptySetBtn) $forecastEmptySetBtn.addEventListener('click', function () {
     var c = getCheckingAccount();
