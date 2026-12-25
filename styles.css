@@ -1,4 +1,4 @@
-/* Expense Logger 2.16.0 — dark-first, iOS-style */
+/* Expense Logger 2.16.1 — dark-first, iOS-style */
 
 :root {
   --bg: #0B0C10;
@@ -2734,10 +2734,7 @@ a.settings-row-btn { text-decoration: none; }
   border-top: 1px dashed var(--sep); border-bottom: 1px dashed var(--sep);
   background: color-mix(in srgb, var(--raised) 50%, transparent);
 }
-.forecast-up-moved-chip {
-  display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 6px;
-  font-size: 12px; color: var(--text-secondary); background: var(--raised);
-}
+.forecast-up-moved-chip { display: block; margin-top: 2px; font-size: 13px; line-height: 1.3; color: var(--text-dim); }
 .forecast-cushion-chip.is-critical { background: rgba(185, 28, 28, 0.14); color: #B91C1C; }
 .forecast-show-more-btn {
   display: block; width: 100%; margin-top: var(--sp-3); padding: 12px;
@@ -2909,7 +2906,7 @@ a.settings-row-btn { text-decoration: none; }
 .forecast-up-sub {
   font-size: 13px;
   color: var(--text-dim);
-  margin-top: 2px;
+  margin: 2px 0 0;
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.3;
@@ -3264,7 +3261,9 @@ a.settings-row-btn { text-decoration: none; }
   align-items: center;
   justify-content: center;
   position: relative;
-  padding: 0 44px var(--sp-3);
+  min-height: 44px;
+  margin-bottom: var(--sp-3);
+  padding: 0 52px;
   flex-shrink: 0;
 }
 .chase-card-sheet-header h3 {
@@ -3326,15 +3325,15 @@ a.settings-row-btn { text-decoration: none; }
 }
 .chase-card-set-btn {
   position: absolute;
-  top: var(--sp-4);
+  bottom: var(--sp-4);
   right: var(--sp-4);
   min-height: 44px;
   padding: 0 16px;
   border: none;
   border-radius: 999px;
-  background: var(--link);
-  color: var(--accent-ink);
-  font-size: 17px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--link);
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -3460,21 +3459,6 @@ a.settings-row-btn { text-decoration: none; }
   color: var(--text-dim);
 }
 .balance-info-icon { flex-shrink: 0; color: var(--link); margin-top: 1px; }
-.forecast-up-not-spending-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--text-dim);
-  background: var(--raised);
-  border-radius: 999px;
-  padding: 2px 8px;
-  margin-top: 4px;
-}
-@media (prefers-color-scheme: light) {
-  .chase-card-set-btn { color: #fff; }
-}
 
 /* —— 1.9.0 edit / import / forecast QoL —— */
 .edit-cats.cats { margin: 0 0 var(--sp-2); }

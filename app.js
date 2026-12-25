@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.16.0';
+  var APP_VERSION = '2.16.1';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -8984,17 +8984,18 @@
     if (snap && snap.ok) {
       html += '<div class="chase-card-math">';
       html += '<div class="chase-card-math-row"><span>Set on ' + escHtml(formatCardAnchorShort(chase.balanceAsOf)) + '</span><span>' + fmtMoneyDisplay(snap.anchorAmount) + '</span></div>';
-      html += '<div class="chase-card-math-row"><span>Purchases</span><span>+' + fmtMoneyDisplay(snap.purchasesTotal).replace(/^\$/, '$') + '</span></div>';
-      html += '<div class="chase-card-math-row is-credit"><span>Payments &amp; credits</span><span>\u2212' + fmtMoneyDisplay(snap.paymentsTotal).replace(/^\$/, '$') + '</span></div>';
+      html += '<div class="chase-card-math-row"><span>Purchases</span><span>' + (snap.purchasesTotal ? '+' : '') + fmtMoneyDisplay(snap.purchasesTotal) + '</span></div>';
+      html += '<div class="chase-card-math-row' + (snap.paymentsTotal ? ' is-credit' : '') + '"><span>Payments &amp; credits</span><span>' + (snap.paymentsTotal ? '\u2212' : '') + fmtMoneyDisplay(snap.paymentsTotal) + '</span></div>';
       html += '</div>';
     } else {
       html += '<p class="hint">Set your balance owed to match the Chase app. Purchases and payments will keep it up to date.</p>';
     }
-    var sinceMs = snap && snap.ok ? snap.anchorAsOfMs : 0;
+    // The balance you set already includes that day, so list from the day after, like the totals.
+    var sinceMs = snap && snap.ok ? FC.addDays(snap.anchorAsOfMs, 1) : 0;
     var purchases = chaseCardPurchaseEntries(chase.id, sinceMs, nowMs);
     var credits = chaseCardCreditEntries(chase.id, sinceMs, nowMs);
     if (purchases.length) {
-      html += '<div class="chase-card-section-label"><span>Purchases · raised it</span><span>Counted as spending</span></div>';
+      html += '<div class="chase-card-section-label"><span>Purchases</span></div>';
       purchases.slice(0, 3).forEach(function (e) {
         var cat = getCat(e.categoryId);
         html += '<button type="button" class="chase-card-row-btn" data-chase-entry="' + escHtml(e.id) + '">';
@@ -9009,7 +9010,7 @@
       }
     }
     if (credits.length || (snap && snap.ok)) {
-      html += '<div class="chase-card-section-label"><span>Payments &amp; credits · lowered it</span><span></span></div>';
+      html += '<div class="chase-card-section-label"><span>Payments &amp; credits</span></div>';
       credits.slice(0, 5).forEach(function (e) {
         var pair = findCardPaymentPairForCreditEntry(e);
         var isPay = pair && FC && FC.isCardPaymentCreditEntry && FC.isCardPaymentCreditEntry(e);
@@ -9423,19 +9424,6 @@
     return fmtMoneyDisplay(rounded);
   }
 
-  function billMerchantShortName(label) {
-    var n = String(label || '').toLowerCase();
-    if (/mortgage|home\s*mort|wf\s*home/.test(n)) return 'mortgage';
-    if (/verizon|wireless|phone|t-?mobile|att/.test(n)) return 'phone';
-    if (/tuition|univ|college/.test(n)) return 'tuition';
-    if (/student|nelnet/.test(n)) return 'student loan';
-    if (/toyota|car\s*loan|auto/.test(n)) return 'car loan';
-    if (/insurance|state\s*farm/.test(n)) return 'insurance';
-    if (/duke|energy|electric/.test(n)) return 'utilities';
-    var words = String(label || '').trim().split(/\s+/);
-    return (words[0] || 'bill').toLowerCase();
-  }
-
   function billSchedulesForWindow(schedules, breakdown) {
     if (breakdown && breakdown.details && breakdown.details.billItems) {
       return breakdown.details.billItems;
@@ -9475,9 +9463,8 @@
     if (!list || !breakdown) return;
     var det = breakdown.details || {};
     var billItems = det.billItems || [];
-    var billNames = billItems.map(function (b) { return billMerchantShortName(b.label); });
     var billSub = billItems.length
-      ? (billItems.length + ' bill' + (billItems.length > 1 ? 's' : '') + ' \u00B7 ' + billNames.join(', '))
+      ? (billItems.length === 1 ? '1 bill \u00B7 ' + billItems[0].label : billItems.length + ' bills')
       : 'No bills in this view';
     var cardCount = det.cardCount || 0;
     var cardSub;
@@ -9872,10 +9859,10 @@
     if (showMore) {
       if (forecastChartDays < 60) {
         showMore.hidden = false;
-        showMore.textContent = '\uD83D\uDCC5 Show 60 days';
+        showMore.textContent = 'Show 60 days';
       } else if (forecastChartDays < 90) {
         showMore.hidden = false;
-        showMore.textContent = '\uD83D\uDCC5 Show 90 days';
+        showMore.textContent = 'Show 90 days';
       } else showMore.hidden = true;
     }
     drawForecastChart(sim, cushion);
@@ -10263,7 +10250,6 @@
         html += ' <span class="forecast-edited-tag">Edited</span>';
       }
       html += '</p><p class="forecast-up-sub">' + sub + '</p>';
-      if (u.kind === 'card-payment') html += '<span class="forecast-up-not-spending-chip">Not spending</span>';
       if (u.nominalTs && u.nominalTs !== u.ts) html += forecastMovedFromHTML(u.nominalTs, u.ts);
       html += '</div>';
       html += '<div class="forecast-up-amt-col"><div class="' + amtClass + '">' + amtTxt + '</div>';
