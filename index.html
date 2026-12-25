@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.7.2">
-<link rel="stylesheet" href="icon-animations.css?v=2.7.2">
+<link rel="stylesheet" href="styles.css?v=2.8.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.8.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -64,17 +64,14 @@
   </div>
 
   <div class="card hero-card">
-    <p class="caption-label">Spent this month</p>
+    <p class="caption-label">Spent</p>
     <p id="total-display" class="hero-total" aria-live="polite"><span id="totalVal">$0.00</span></p>
     <div class="hero-budget-wrap" id="heroBudgetWrap" hidden>
-      <div class="hero-budget-row">
-        <div class="hero-budget-track" role="progressbar" aria-valuemin="0" aria-valuemax="100">
-          <div class="hero-budget-fill" id="heroBudgetFill"></div>
-          <div class="hero-budget-pace" id="heroBudgetPace" hidden></div>
-        </div>
-        <span class="hero-budget-pct" id="heroBudgetPct"></span>
+      <div class="hero-budget-track" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+        <div class="hero-budget-fill" id="heroBudgetFill"></div>
+        <div class="hero-budget-pace" id="heroBudgetPace" hidden></div>
       </div>
-      <p class="hero-budget-meta" id="heroBudgetMeta"></p>
+      <p class="hero-budget-meta"><span id="heroBudgetMeta"></span><span id="heroBudgetDays"></span></p>
     </div>
   </div>
 
@@ -89,13 +86,13 @@
   </div>
 
   <button type="button" class="card forecast-home-card" id="homeForecastCard" hidden>
-    <p class="forecast-home-kicker">Money lasts until</p>
+    <p class="forecast-home-kicker" id="homeForecastKicker">Money lasts until</p>
     <div class="forecast-home-main">
       <span class="forecast-home-date" id="homeForecastDate">—</span>
       <span class="forecast-home-days" id="homeForecastDays"></span>
     </div>
     <div class="forecast-home-balance">
-      <span id="homeForecastBalanceLabel">Checking balance · as of today</span>
+      <span id="homeForecastBalanceLabel">Checking balance</span>
       <span class="forecast-home-balance-val" id="homeForecastBalanceVal">—</span>
     </div>
     <span class="chevron forecast-home-chevron" aria-hidden="true">›</span>
@@ -111,20 +108,16 @@
     </div>
   </div>
 
-  <div class="card insight-strip-card" id="homeRecapCard" hidden>
-    <button type="button" class="recap-teaser" id="homeRecapBtn">
-      <span class="recap-teaser-icon" data-ui-icon="ui-sparkles" data-ui-icon-size="md" aria-hidden="true"></span>
-      <span id="homeRecapText">Your last month, wrapped</span>
-      <span class="chevron" aria-hidden="true">›</span>
-    </button>
-  </div>
+  <button type="button" class="card recap-teaser" id="homeRecapCard" hidden>
+    <span id="homeRecapText">Spending Wrapped</span>
+    <span class="chevron" aria-hidden="true">›</span>
+  </button>
 
-  <div class="insights-scroll-wrap card flat-card">
-    <div id="insightsList" class="insights-scroll" role="list"></div>
-  </div>
-
-  <div class="card chart-card">
-    <h2 class="card-title">By category</h2>
+  <div class="card" id="categoryCard">
+    <div class="section-header">
+      <h2 class="card-title">By category</h2>
+      <button class="link-btn" id="editBudgetsBtn" type="button">Edit budgets</button>
+    </div>
     <div class="donut-wrap" id="donutWrap">
       <svg id="donutChart" class="chart-svg donut-chart" viewBox="0 0 220 220" role="img" aria-label="Spending by category"></svg>
       <div class="donut-center" id="donutCenter">
@@ -135,34 +128,15 @@
         </div>
       </div>
     </div>
-    <div class="cat-legend interactive-legend" id="legend"></div>
-    <button class="link-btn legend-edit-budgets" id="editBudgetsBtn" type="button">Edit budgets</button>
+    <div class="cat-legend" id="legend"></div>
   </div>
 
-  <div class="card">
-    <h2 class="card-title">Daily pace <span class="month-label" id="dailyMonthLabel"></span></h2>
+  <div class="card" id="dailyCard">
+    <h2 class="card-title">Daily pace</h2>
     <p class="chart-subtitle" id="dailySubtitle"></p>
     <canvas id="dailyChart" class="chart-canvas" width="600" height="220" aria-label="Daily spending and budget pace"></canvas>
     <div class="chart-legend-row" id="dailyLegend"></div>
   </div>
-
-  <div class="card">
-    <h2 class="card-title">12-month trend</h2>
-    <p class="chart-subtitle" id="trendCompare"></p>
-    <canvas id="trendChart" class="chart-canvas" width="600" height="200" aria-label="Monthly spending trend"></canvas>
-  </div>
-
-  <details class="card collapsible">
-    <summary class="collapsible-summary">Monthly summary <span class="month-label" id="yearLabel"></span></summary>
-    <div id="monthlySummary"></div>
-  </details>
-
-  <details class="card collapsible">
-    <summary class="collapsible-summary">Yearly summary
-      <select id="yearSelect" class="mini-select inline-select" onclick="event.stopPropagation()"></select>
-    </summary>
-    <div id="yearlySummary"></div>
-  </details>
 
   <div class="card" id="recentCard">
     <div class="section-header">
@@ -171,9 +145,6 @@
     </div>
     <div id="recentEntries"></div>
   </div>
-
-  <div id="budgetList" hidden aria-hidden="true"></div>
-  <span id="summaryMonthLabel" hidden></span>
 </section>
 
 <!-- FORECAST (overlay; Home tab stays active) -->
@@ -370,6 +341,12 @@
   <button type="button" class="btn-secondary pill-btn pill-btn-with-icon" id="openWrappedBtn"><span data-ui-icon="ui-sparkles" data-ui-icon-size="sm" aria-hidden="true"></span> Spending Wrapped</button>
   <button class="btn-secondary pill-btn" id="reportExportPdfBtn" type="button">Print / Save as PDF</button>
   <div id="reportBody"></div>
+  <details class="card collapsible no-print">
+    <summary class="collapsible-summary">Yearly summary
+      <select id="yearSelect" class="mini-select inline-select" onclick="event.stopPropagation()"></select>
+    </summary>
+    <div id="yearlySummary"></div>
+  </details>
 </section>
 
 <!-- TAB: SETTINGS -->
@@ -1110,12 +1087,12 @@
     </div>
   </div>
 </div>
-<script src="icon-system.js?v=2.7.2"></script>
-<script src="forecast.js?v=2.7.2"></script>
-<script src="wrapped.js?v=2.7.2"></script>
-<script src="brief.js?v=2.7.2"></script>
-<script src="household-crypto.js?v=2.7.2"></script>
-<script src="app.js?v=2.7.2"></script>
+<script src="icon-system.js?v=2.8.0"></script>
+<script src="forecast.js?v=2.8.0"></script>
+<script src="wrapped.js?v=2.8.0"></script>
+<script src="brief.js?v=2.8.0"></script>
+<script src="household-crypto.js?v=2.8.0"></script>
+<script src="app.js?v=2.8.0"></script>
 <script>
 (function () {
   'use strict';

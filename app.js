@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.7.2';
+  var APP_VERSION = '2.8.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var DEFAULT_ACCOUNT_CHECKING = 'acct-checking';
@@ -322,20 +322,15 @@
   var $receiptClearBtn = $('receiptClearBtn');
 
   var $totalVal = $('totalVal');
-  var $monthLbl = $('summaryMonthLabel');
   var $entriesCt = $('entriesCount');
   var $entriesEl = $('entries');
   var $recentEl = $('recentEntries');
-  var $legendEl = $('legend');
-  var $insightsList = $('insightsList');
   var $donutChart = $('donutChart');
   var $donutCenterLabel = $('donutCenterLabel');
   var $donutCenterValue = $('donutCenterValue');
   var $donutCenterSub = $('donutCenterSub');
-  var $trendChart = $('trendChart');
-  var $trendCompare = $('trendCompare');
+  var $legendEl = $('legend');
   var $dailyChart = $('dailyChart');
-  var $dailyMonthLabel = $('dailyMonthLabel');
   var $dailySubtitle = $('dailySubtitle');
   var $dailyLegend = $('dailyLegend');
   var $exportBtn = $('exportBtn');
@@ -344,16 +339,13 @@
   var $undoText = $('undoText');
   var $undoBtn = $('undoBtn');
 
-  var $budgetList = $('budgetList');
   var $budgetEditList = $('budgetEditList');
   var $budgetSettings = $('budgetSettings');
   var $categoryList = $('categoryList');
   var $recurringList = $('recurringList');
-  var $monthlySummary = $('monthlySummary');
   var $yearlySummary = $('yearlySummary');
   var $yearSelect = $('yearSelect');
   var $summaryMonth = $('summaryMonth');
-  var $yearLabel = $('yearLabel');
 
   var $reportMonth = $('reportMonth');
   var $reportBody = $('reportBody');
@@ -465,13 +457,11 @@
   var $addDateRow = $('addDateRow');
   var $heroBudgetWrap = $('heroBudgetWrap');
   var $heroBudgetFill = $('heroBudgetFill');
-  var $heroBudgetPct = $('heroBudgetPct');
   var $heroBudgetMeta = $('heroBudgetMeta');
   var $heroBudgetPace = $('heroBudgetPace');
   var $summaryMonthPillLabel = $('summaryMonthPillLabel');
   var $reportMonthPillLabel = $('reportMonthPillLabel');
   var $homeRecapCard = $('homeRecapCard');
-  var $homeRecapBtn = $('homeRecapBtn');
   var $homeRecapText = $('homeRecapText');
   var $wrappedModal = $('wrappedModal');
   var $wrappedStories = $('wrappedStories');
@@ -532,16 +522,6 @@
   function isSameMonth(ts, y, m) {
     var d = new Date(ts);
     return d.getFullYear() === y && d.getMonth() === m;
-  }
-  function dateLabel(ts) {
-    var d = new Date(ts);
-    var today = new Date();
-    var isToday = d.getFullYear() === today.getFullYear()
-      && d.getMonth() === today.getMonth()
-      && d.getDate() === today.getDate();
-    var time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-    if (isToday) return 'Today, ' + time;
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ', ' + time;
   }
   function csvField(s) {
     s = String(s == null ? '' : s);
@@ -1984,103 +1964,56 @@
   }
 
   // ---------- Entry row rendering ----------
-  function createEntryRow(e) {
+  function recentDateLabel(ts) {
+    if (dayKey(ts) === dayKey(Date.now())) return 'Today';
+    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  function createRecentRow(e) {
     var cat = getCat(e.categoryId);
+    var note = String(e.note || '').trim();
     var row = document.createElement('div');
-    row.className = 'entry';
+    row.className = 'activity-row recent-row';
     row.dataset.id = e.id;
-
-    // Click row (except buttons) to edit
-    row.addEventListener('click', function (ev) {
-      if (ev.target.closest && ev.target.closest('button')) return;
-      openEntryEditor(e.id);
-    });
-
-    var info = document.createElement('div');
-    info.className = 'entry-info';
-
-    var top = document.createElement('div');
-    top.className = 'top';
-
-    var pill = document.createElement('span');
-    pill.className = 'cat-pill cat-pill--icon';
-    pill.style.color = cat.color;
-    pill.style.borderColor = cat.color + '55';
-    pill.innerHTML = iconBadge(cat, 'xs') + '<span>' + escHtml(cat.name) + '</span>';
-    top.appendChild(pill);
-
-    if (e.recurringId) {
-      var badge = document.createElement('span');
-      badge.className = 'recurring-badge';
-      badge.textContent = 'Recurring';
-      top.appendChild(badge);
-    }
-    info.appendChild(top);
-
-    if (e.note) {
-      var note = document.createElement('div');
-      note.className = 'note';
-      note.textContent = e.note;
-      info.appendChild(note);
-    }
-    var date = document.createElement('div');
-    date.className = 'date';
-    date.textContent = dateLabel(e.ts);
-    info.appendChild(date);
-
-    var right = document.createElement('div');
-    right.className = 'entry-right';
+    // The title button stretches over the row, so the whole row opens the editor.
+    row.innerHTML = '<span class="cat-chip cat-chip--badge">' + iconBadge(cat, 'sm') + '</span>'
+      + '<span class="row-main"><button type="button" class="row-title recent-open">' + escHtml(note || cat.name) + '</button>'
+      + (note ? '<span class="row-sub">' + escHtml(cat.name) + '</span>' : '') + '</span>'
+      + '<span class="recent-side"><span class="row-amt">' + fmtMoneyDisplay(e.amount) + '</span>'
+      + '<span class="row-sub">' + escHtml(recentDateLabel(e.ts)) + '</span></span>'
+      + '<span class="chevron" aria-hidden="true">›</span>';
+    row.querySelector('.recent-open').addEventListener('click', function () { openEntryEditor(e.id); });
 
     if (e.hasReceipt) {
-      var thumb = document.createElement('img');
-      thumb.className = 'receipt-thumb';
-      thumb.alt = 'Receipt';
-      thumb.loading = 'lazy';
-      thumb.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        openReceipt(e.id);
-      });
       idbGet('receipt:' + e.id).then(function (rec) {
-        if (rec && rec.dataURL) { thumb.src = rec.dataURL; return; }
+        if (rec && rec.dataURL) {
+          var thumb = document.createElement('img');
+          thumb.className = 'receipt-thumb';
+          thumb.alt = 'Receipt';
+          thumb.src = rec.dataURL;
+          row.insertBefore(thumb, row.querySelector('.recent-side'));
+          return;
+        }
         // Flag kept on purpose: a restored entry should still say a receipt existed.
         var missing = document.createElement('span');
         missing.className = 'receipt-missing';
         missing.textContent = 'Photo missing';
-        if (thumb.parentNode) thumb.parentNode.replaceChild(missing, thumb);
+        row.querySelector('.row-main').appendChild(missing);
       }).catch(function () {});
-      right.appendChild(thumb);
     }
-
-    var amt = document.createElement('span');
-    amt.className = 'entry-amt';
-    amt.textContent = fmtMoneyDisplay(e.amount);
-    right.appendChild(amt);
-
-    var del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'del-btn';
-    del.setAttribute('aria-label', 'Delete');
-    del.textContent = '✕';
-    del.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      softDeleteEntry(e.id);
-    });
-    right.appendChild(del);
-
-    row.appendChild(info);
-    row.appendChild(right);
     return row;
   }
 
   function renderRecent() {
     var recent = entries.filter(function (e) { return entryCountsAsSpending(e); })
       .sort(function (a, b) { return b.ts - a.ts; }).slice(0, 5);
+    $('viewAllBtn').hidden = recent.length === 0;
     if (recent.length === 0) {
-      $recentEl.innerHTML = '<div class="empty">No expenses yet.<br>Add your first one above ↑</div>';
+      $recentEl.innerHTML = '<div class="empty">No expenses yet. Tap + to add one.</div>';
       return;
     }
     var frag = document.createDocumentFragment();
-    recent.forEach(function (e) { frag.appendChild(createEntryRow(e)); });
+    recent.forEach(function (e) { frag.appendChild(createRecentRow(e)); });
     $recentEl.innerHTML = '';
     $recentEl.appendChild(frag);
     refreshIconObservers($recentEl);
@@ -3487,7 +3420,8 @@
     var box = innerD * 0.76;
     wrap.style.setProperty('--donut-inner-box', Math.round(box) + 'px');
 
-    var valueText = ($donutCenterValue.textContent || '').trim();
+    // The value uses tabular digits, so measure every digit as wide as a 0.
+    var valueText = ($donutCenterValue.textContent || '').trim().replace(/\d/g, '0');
     var minVal = 11;
     var maxVal = 22;
     var valueSize = maxVal;
@@ -3645,35 +3579,33 @@
 
   function prepareDonutChart(byCat, total) {
     lastDonutData = { byCat: byCat, total: total };
+    $('categoryCard').hidden = total === 0;
     updateDonutCenter(selectedLegendCatId, total, byCat);
   }
 
   function renderLegendInteractive(byCat, total) {
     if (!$legendEl) return;
-    if (total === 0) {
-      $legendEl.innerHTML = '<div class="empty chart-empty">Add expenses to see your category breakdown.</div>';
-      return;
-    }
     var rows = categories
       .map(function (c) { return { c: c, amt: byCat[c.id] || 0 }; })
       .filter(function (r) { return r.amt > 0; })
       .sort(function (a, b) { return b.amt - a.amt; });
     $legendEl.innerHTML = '';
     rows.forEach(function (r) {
-      var pct = total > 0 ? Math.round((r.amt / total) * 100) : 0;
       var row = document.createElement('button');
       row.type = 'button';
       row.className = 'legend-row legend-btn' + (selectedLegendCatId === r.c.id ? ' active' : '');
+      row.setAttribute('aria-pressed', selectedLegendCatId === r.c.id ? 'true' : 'false');
       var budgetLimit = budgets[r.c.id] || 0;
-      var budgetPct = budgetLimit > 0 ? Math.min(100, (r.amt / budgetLimit) * 100) : 0;
+      var over = budgetLimit > 0 && r.amt > budgetLimit;
+      var limitText = '';
       var budgetBar = '';
       if (budgetLimit > 0) {
-        var bColor = r.amt > budgetLimit ? cssVar('--danger', '#FF5A5F') : safeColor(r.c.color);
-        budgetBar = '<div class="legend-budget-bar"><div class="legend-budget-fill" style="width:' + budgetPct + '%;background:' + bColor + '"></div></div>';
+        limitText = '<span class="legend-limit"> of ' + fmtMoneyDisplay(budgetLimit) + '</span>';
+        budgetBar = '<div class="legend-budget-bar"><div class="legend-budget-fill' + (over ? ' over' : '')
+          + '" style="width:' + Math.min(100, (r.amt / budgetLimit) * 100) + '%"></div></div>';
       }
-      row.innerHTML = '<span class="name">' + iconBadge(r.c, 'sm') + ' '
-        + escHtml(r.c.name) + ' <span class="pct">· ' + pct + '%</span></span>'
-        + '<span class="amt">' + fmtMoneyDisplay(r.amt) + '</span>' + budgetBar;
+      row.innerHTML = '<span class="name">' + iconBadge(r.c, 'sm') + escHtml(r.c.name) + '</span>'
+        + '<span class="amt' + (over ? ' over' : '') + '">' + fmtMoneyDisplay(r.amt) + limitText + '</span>' + budgetBar;
       row.addEventListener('click', function () {
         selectedLegendCatId = selectedLegendCatId === r.c.id ? null : r.c.id;
         renderLegendInteractive(byCat, total);
@@ -3687,15 +3619,9 @@
     refreshIconObservers($legendEl);
   }
 
-  var trendCtx = null;
   var dailyCtx = null;
   var chartDpr = Math.min(window.devicePixelRatio || 1, 2);
 
-  function getTrendCtx() {
-    if (!$trendChart) return null;
-    if (!trendCtx) trendCtx = $trendChart.getContext('2d');
-    return trendCtx;
-  }
   function getDailyCtx() {
     if (!$dailyChart) return null;
     if (!dailyCtx) dailyCtx = $dailyChart.getContext('2d');
@@ -3710,101 +3636,6 @@
     canvas.height = Math.round(cssH * chartDpr);
     ctx.setTransform(chartDpr, 0, 0, chartDpr, 0, 0);
     return { W: cssW, H: cssH };
-  }
-
-  function getTrendMonths(endY, endM, count) {
-    var list = [];
-    var y = endY, m = endM;
-    for (var i = 0; i < count; i++) {
-      list.unshift({ y: y, m: m, total: getMonthTotal(y, m) });
-      m -= 1;
-      if (m < 0) { m = 11; y -= 1; }
-    }
-    return list;
-  }
-
-  function renderTrendCompare(endY, endM, months) {
-    if (months.length < 2) {
-      $trendCompare.textContent = '';
-      return;
-    }
-    var cur = months[months.length - 1].total;
-    var prev = months[months.length - 2].total;
-    var now = new Date();
-    var isCurrent = endY === now.getFullYear() && endM === now.getMonth();
-    var label = isCurrent ? 'This month' : monthShort(new Date(endY, endM, 1));
-    if (cur === 0 && prev === 0) {
-      $trendCompare.textContent = 'No spending in recent months yet.';
-      return;
-    }
-    var diff = cur - prev;
-    var pct = prev > 0 ? Math.round((diff / prev) * 100) : (cur > 0 ? 100 : 0);
-    var arrow = diff > 0 ? '↑' : diff < 0 ? '↓' : '→';
-    var tone = diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat';
-    $trendCompare.innerHTML = '<span class="trend-pill ' + tone + '">' + arrow + ' ' + fmtMoneyDisplay(Math.abs(diff))
-      + (prev > 0 ? ' (' + (diff >= 0 ? '+' : '') + pct + '%)' : '')
-      + '</span> <span class="trend-words">' + label + ' vs last month</span>';
-  }
-
-  function drawTrendFrame(months, progress, endY, endM) {
-    var tctx = getTrendCtx();
-    if (!tctx || !$trendChart) return;
-    var dim = sizeChartCanvas($trendChart, tctx, 168);
-    var W = dim.W, H = dim.H;
-    tctx.clearRect(0, 0, W, H);
-    var hasData = months.some(function (mo) { return mo.total > 0; });
-    if (!hasData) {
-      tctx.fillStyle = cssVar('--text-dim', '#8b93a7');
-      tctx.font = '14px -apple-system, sans-serif';
-      tctx.textAlign = 'center';
-      tctx.textBaseline = 'middle';
-      tctx.fillText('Trend appears as you log more months', W / 2, H / 2);
-      return;
-    }
-    var padL = 8, padR = 8, padT = 12, padB = 28;
-    var chartW = W - padL - padR;
-    var chartH = H - padT - padB;
-    var max = Math.max.apply(null, months.map(function (mo) { return mo.total; })) || 1;
-    var barGap = 6;
-    var barW = (chartW - barGap * (months.length - 1)) / months.length;
-    var now = new Date();
-
-    months.forEach(function (mo, i) {
-      var x = padL + i * (barW + barGap);
-      var targetH = (mo.total / max) * chartH;
-      var h = Math.max(0, targetH * progress);
-      var y = padT + chartH - h;
-      var isSel = mo.y === endY && mo.m === endM;
-      var isNow = mo.y === now.getFullYear() && mo.m === now.getMonth();
-      tctx.fillStyle = cssVar('--card-2', '#1f232e');
-      roundRect(tctx, x, padT, barW, chartH, 4);
-      tctx.fill();
-      if (mo.total > 0 && h >= 1) {
-        var grad = tctx.createLinearGradient(0, y, 0, padT + chartH);
-        grad.addColorStop(0, isSel || isNow ? cssVar('--accent', '#4dabf7') : hexLighten(cssVar('--accent', '#4dabf7'), 0.15));
-        grad.addColorStop(1, isSel || isNow ? hexLighten(cssVar('--accent', '#4dabf7'), 0.15) : cssVar('--card-2', '#1f232e'));
-        tctx.fillStyle = grad;
-        roundRect(tctx, x, y, barW, h, 4);
-        tctx.fill();
-      }
-      if (isSel || isNow) {
-        tctx.strokeStyle = cssVar('--accent', '#4dabf7');
-        tctx.lineWidth = 2;
-        roundRect(tctx, x - 1, padT - 1, barW + 2, chartH + 2, 5);
-        tctx.stroke();
-      }
-      tctx.fillStyle = cssVar('--text-dim', '#8b93a7');
-      tctx.font = '600 10px -apple-system, sans-serif';
-      tctx.textAlign = 'center';
-      tctx.textBaseline = 'top';
-      tctx.fillText(monthShort(new Date(mo.y, mo.m, 1)), x + barW / 2, padT + chartH + 6);
-    });
-  }
-
-  function prepareTrendChart(endY, endM) {
-    var months = getTrendMonths(endY, endM, 12);
-    renderTrendCompare(endY, endM, months);
-    return months;
   }
 
   function getDailyTotals(y, m) {
@@ -3823,26 +3654,16 @@
   function drawDailyFrame(daily, y, m, progress) {
     var dctx = getDailyCtx();
     if (!dctx || !$dailyChart) return;
+    var total = daily.reduce(function (s, v) { return s + v; }, 0);
+    $('dailyCard').hidden = total === 0;
+    if (total === 0) return;
     var dim = sizeChartCanvas($dailyChart, dctx, 200);
     var W = dim.W, H = dim.H;
     dctx.clearRect(0, 0, W, H);
-    var total = daily.reduce(function (s, v) { return s + v; }, 0);
-    $dailyMonthLabel.textContent = '· ' + monthShort(new Date(y, m, 1));
     var budget = getTotalBudgetLimit();
     var now = new Date();
     var isCurrentMonth = y === now.getFullYear() && m === now.getMonth();
     var dayOfMonth = isCurrentMonth ? now.getDate() : daysInMonth(y, m);
-
-    if (total === 0) {
-      dctx.fillStyle = cssVar('--text-dim', '#8b93a7');
-      dctx.font = '14px -apple-system, sans-serif';
-      dctx.textAlign = 'center';
-      dctx.textBaseline = 'middle';
-      dctx.fillText('No daily spending this month', W / 2, H / 2);
-      if ($dailySubtitle) $dailySubtitle.textContent = budget > 0 ? 'Monthly budget: $' + fmtMoney(budget) : 'Log expenses to see your daily rhythm.';
-      if ($dailyLegend) $dailyLegend.innerHTML = '';
-      return;
-    }
 
     var cum = [];
     var run = 0;
@@ -3853,12 +3674,9 @@
 
     if (isCurrentMonth && dayOfMonth > 0) {
       var pace = (total / dayOfMonth) * daysInMonth(y, m);
-      $dailySubtitle.textContent = 'On pace for ~$' + fmtMoney(pace) + ' by month end'
-        + (budget > 0 ? ' (budget $' + fmtMoney(budget) + ')' : '');
-    } else {
-      $dailySubtitle.textContent = 'Total $' + fmtMoney(total)
-        + (budget > 0 ? ' · budget $' + fmtMoney(budget) : '');
+      $dailySubtitle.textContent = 'On pace for ' + fmtMoneyDisplay(pace) + ' by month end';
     }
+    $dailySubtitle.hidden = !isCurrentMonth;
 
     var padR = 8, padT = 10, padB = 22;
     dctx.font = '10px -apple-system, sans-serif';
@@ -3948,130 +3766,6 @@
     return getDailyTotals(y, m);
   }
 
-  function topMerchantNote(monthEntries) {
-    var byNote = {};
-    monthEntries.forEach(function (e) {
-      var n = (e.note || '').trim();
-      if (!n) return;
-      if (!byNote[n]) byNote[n] = { sum: 0, count: 0 };
-      byNote[n].sum += e.amount;
-      byNote[n].count += 1;
-    });
-    var best = null;
-    Object.keys(byNote).forEach(function (k) {
-      var o = byNote[k];
-      if (!best || o.sum > best.sum) best = { note: k, sum: o.sum, count: o.count };
-    });
-    return best;
-  }
-
-  function renderInsights(y, m) {
-    if (!$insightsList) return;
-    var data = getSummaryData(y, m);
-    var now = new Date();
-    var isCurrent = y === now.getFullYear() && m === now.getMonth();
-    var prevM = m - 1, prevY = y;
-    if (prevM < 0) { prevM = 11; prevY -= 1; }
-    var prevTotal = getMonthTotal(prevY, prevM);
-    var items = [];
-
-    if (data.total === 0 && prevTotal === 0) {
-      $insightsList.innerHTML = '<div class="insight-chip"><p class="insight-kicker">Insight</p>'
-        + '<p class="insight-text">Log expenses to see personalized insights here.</p></div>';
-      return;
-    }
-
-    var topCat = null;
-    categories.forEach(function (c) {
-      var amt = data.byCat[c.id] || 0;
-      if (amt > 0 && (!topCat || amt > topCat.amt)) topCat = { c: c, amt: amt };
-    });
-    if (topCat) {
-      var share = Math.round((topCat.amt / data.total) * 100);
-      items.push({
-        kickerIcon: 'category',
-        cat: topCat.c,
-        title: 'Top category',
-        text: topCat.c.name + ' leads at $' + fmtMoney(topCat.amt) + ' (' + share + '% of the month).'
-      });
-    }
-
-    if (prevTotal > 0 || data.total > 0) {
-      var diff = data.total - prevTotal;
-      var dir = diff > 0 ? 'more' : diff < 0 ? 'less' : 'the same as';
-      var pctTxt = prevTotal > 0 ? ' (' + (diff >= 0 ? '+' : '') + Math.round((diff / prevTotal) * 100) + '%)' : '';
-      items.push({
-        kickerIcon: diff > 0 ? 'ui-trend-up' : diff < 0 ? 'ui-trend-down' : 'ui-trend-flat',
-        title: 'Vs last month',
-        text: diff === 0
-          ? 'Spending matches last month at $' + fmtMoney(data.total) + '.'
-          : 'You spent $' + fmtMoney(Math.abs(diff)) + ' ' + dir + ' than last month' + pctTxt + '.'
-      });
-    }
-
-    var merchant = topMerchantNote(data.entries);
-    if (merchant) {
-      items.push({
-        kickerIcon: 'ui-note',
-        title: 'Top note',
-        text: '"' + merchant.note + '" — $' + fmtMoney(merchant.sum)
-          + (merchant.count > 1 ? ' across ' + merchant.count + ' entries' : '') + '.'
-      });
-    }
-
-    if (isCurrent && data.total > 0) {
-      var dom = now.getDate();
-      var dim = daysInMonth(y, m);
-      if (dom > 0) {
-        var projected = (data.total / dom) * dim;
-        items.push({
-          kickerIcon: 'ui-insight',
-          title: 'Month-end forecast',
-          text: 'At today\'s pace you\'ll land around $' + fmtMoney(projected) + ' by the ' + monthShort(new Date(y, m, 1)) + ' close.'
-        });
-      }
-    } else if (!isCurrent && data.total > 0) {
-      items.push({
-        kickerIcon: 'ui-calendar',
-        title: 'Month closed',
-        text: 'You spent $' + fmtMoney(data.total) + ' across ' + data.entries.length + ' transaction'
-          + (data.entries.length === 1 ? '' : 's') + '.'
-      });
-    }
-
-    categories.forEach(function (c) {
-      var cur = data.byCat[c.id] || 0;
-      var prev = entries.filter(function (e) { return isSameMonth(e.ts, prevY, prevM) && e.categoryId === c.id; })
-        .reduce(function (s, e) { return s + e.amount; }, 0);
-      if (cur > 0 && prev > 0) {
-        var pctCh = Math.round(((cur - prev) / prev) * 100);
-        if (Math.abs(pctCh) >= 8) {
-          items.unshift({
-            kickerIcon: 'category',
-            cat: c,
-            title: 'Insight',
-            text: c.name + ' is ' + (pctCh > 0 ? 'up' : 'down') + ' ' + Math.abs(pctCh) + '% vs last month'
-          });
-        }
-      }
-    });
-
-    function insightKicker(it) {
-      var lead = '';
-      if (it.kickerIcon === 'category' && it.cat) lead = iconBadge(it.cat, 'xs');
-      else if (it.kickerIcon) lead = uiIcon(it.kickerIcon, 'xs');
-      return '<span class="insight-kicker-inner">' + lead + '<span>' + escHtml(it.title) + '</span></span>';
-    }
-
-    var html = '';
-    items.slice(0, 8).forEach(function (it) {
-      html += '<div class="insight-chip" role="listitem">'
-        + '<p class="insight-kicker">' + insightKicker(it) + '</p>'
-        + '<p class="insight-text">' + escHtml(it.text) + '</p></div>';
-    });
-    $insightsList.innerHTML = html;
-  }
-
   function renderHeroBudget(y, m, total) {
     if (!$heroBudgetWrap) return;
     var budget = getTotalBudgetLimit();
@@ -4089,13 +3783,13 @@
     var fillColor = pct >= 100 ? cssVar('--danger', '#FF5A5F') : pct >= 80 ? cssVar('--warn', '#F5A524') : cssVar('--accent', '#5B8CFF');
     $heroBudgetFill.style.width = pct + '%';
     $heroBudgetFill.style.background = fillColor;
-    if ($heroBudgetPct) {
-      $heroBudgetPct.textContent = pct + '%';
-      $heroBudgetPct.style.color = fillColor;
+    if ($heroBudgetMeta) {
+      $heroBudgetMeta.textContent = total > budget
+        ? fmtMoneyDisplay(total - budget) + ' over ' + fmtMoneyDisplay(budget)
+        : fmtMoneyDisplay(left) + ' left of ' + fmtMoneyDisplay(budget);
     }
-    var meta = fmtMoneyDisplay(left) + ' left of ' + fmtMoneyDisplay(budget);
-    if (isCurrent && daysLeft > 0) meta += ' · ' + daysLeft + ' days to go';
-    if ($heroBudgetMeta) $heroBudgetMeta.textContent = meta;
+    var daysEl = $('heroBudgetDays');
+    if (daysEl) daysEl.textContent = daysLeft > 0 ? daysLeft + (daysLeft === 1 ? ' day left' : ' days left') : '';
     if ($heroBudgetPace && isCurrent && dim > 0) {
       var expectedPct = Math.min(100, (now.getDate() / dim) * 100);
       $heroBudgetPace.hidden = false;
@@ -4145,57 +3839,25 @@
       selectedLegendCatId = null;
       lastSummaryYm = ymKey;
     }
-    if ($monthLbl) $monthLbl.textContent = '· ' + monthName(new Date(y, m, 1));
     updateMonthPillLabels();
     renderHeroBudget(y, m, data.total);
     updateHomeRecapTeaser();
     animateTotalDisplay(data.total);
     prepareDonutChart(data.byCat, data.total);
     renderLegendInteractive(data.byCat, data.total);
-    var trendMonths = prepareTrendChart(y, m);
     var dailyTotals = prepareDailyChart(y, m);
-    renderInsights(y, m);
     renderHomeForecastCard();
-    renderBudgets(data.byCat);
     if ($donutChart) {
       drawDonutFrame(data.byCat, data.total, 1, selectedLegendCatId);
       playHomeDonutIntro();
     }
-    if ($trendChart || $dailyChart) {
+    if ($dailyChart) {
       runChartAnim(750, function (p) {
-        drawTrendFrame(trendMonths, p, y, m);
         drawDailyFrame(dailyTotals, y, m, p);
       }, function () {
-        drawTrendFrame(trendMonths, 1, y, m);
         drawDailyFrame(dailyTotals, y, m, 1);
       });
     }
-  }
-
-  function renderBudgets(byCat) {
-    var active = categories.filter(function (c) { return budgets[c.id] && budgets[c.id] > 0; });
-    if (active.length === 0) {
-      $budgetList.innerHTML = '<div class="empty">No budgets set.<br>Tap Edit to add one.</div>';
-      return;
-    }
-    var html = '';
-    active.forEach(function (c) {
-      var spent = byCat[c.id] || 0;
-      var limit = budgets[c.id];
-      var pct = limit > 0 ? Math.min(100, (spent / limit) * 100) : 0;
-      var over = spent > limit;
-      var catColor = safeColor(c.color);
-      var barColor = over ? '#ff6b6b' : catColor;
-      html += '<div class="budget-row">'
-        + '<div class="budget-header">'
-        + '<span class="cat-name"><span class="dot" style="background:' + catColor + '"></span>' + escHtml(c.name) + '</span>'
-        + '<span class="amounts' + (over ? ' over' : '') + '">' + fmtMoneyDisplay(spent) + ' / ' + fmtMoneyDisplay(limit)
-        + (over ? ' ' + uiIcon('ui-alert', 'xs') : '') + '</span>'
-        + '</div>'
-        + '<div class="budget-bar-bg"><div class="budget-bar-fill' + (over ? ' over' : '') + '" style="width:' + pct + '%; background:' + barColor + ';"></div></div>'
-        + '</div>';
-    });
-    $budgetList.innerHTML = html;
   }
 
   function roundRect(ctx, x, y, w, h, r) {
@@ -4215,39 +3877,9 @@
     ctx.closePath();
   }
 
-  // ---------- Monthly / yearly summary ----------
-  function renderMonthlySummary() {
-    var val = $summaryMonth.value;
-    var y, m;
-    if (val) { var p = val.split('-'); y = parseInt(p[0], 10); m = parseInt(p[1], 10) - 1; }
-    else { var now = new Date(); y = now.getFullYear(); m = now.getMonth(); }
-    var data = getSummaryData(y, m);
-
-    // Daily average: for current month use days elapsed so far
-    var now = new Date();
-    var isCurrentMonth = (now.getFullYear() === y && now.getMonth() === m);
-    var denom;
-    if (isCurrentMonth) denom = Math.max(1, now.getDate());
-    else denom = daysInMonth(y, m);
-    var avgPerDay = denom > 0 ? data.total / denom : 0;
-
-    var largest = data.entries.length > 0 ? data.entries.reduce(function (mx, e) { return e.amount > mx.amount ? e : mx; }, data.entries[0]) : null;
-    var count = data.entries.length;
-    var html = '';
-    html += '<div class="summary-row"><span class="label">Transactions</span><span class="value">' + count + '</span></div>';
-    html += '<div class="summary-row"><span class="label">Total spent</span><span class="value">' + fmtMoneyDisplay(data.total) + '</span></div>';
-    html += '<div class="summary-row"><span class="label">Daily average' + (isCurrentMonth ? ' (so far)' : '') + '</span><span class="value">' + fmtMoneyDisplay(avgPerDay) + '</span></div>';
-    if (largest) {
-      var lcat = getCat(largest.categoryId);
-      html += '<div class="summary-row"><span class="label">Largest expense</span><span class="value summary-value-icon">'
-        + fmtMoneyDisplay(largest.amount) + ' ' + iconBadge(lcat, 'xs') + '</span></div>';
-    }
-    $monthlySummary.innerHTML = html;
-    $yearLabel.textContent = '· ' + y;
-    renderYearlySummary(y);
-  }
-
-  function renderYearlySummary(year) {
+  // ---------- Yearly summary (Reports) ----------
+  function renderYearlySummary() {
+    var year = parseInt($yearSelect.value, 10) || new Date().getFullYear();
     var months = [];
     for (var m = 0; m < 12; m++) {
       months.push({ month: m, total: getMonthTotal(year, m) });
@@ -4869,7 +4501,7 @@
     if (recap.entryCount === 0) { $homeRecapCard.hidden = true; return; }
     $homeRecapCard.hidden = false;
     if ($homeRecapText) {
-      $homeRecapText.textContent = 'Spending Wrapped · ' + monthShort(new Date(py, pm, 1)) + ' — ' + fmtMoneyDisplay(recap.total);
+      $homeRecapText.textContent = 'Spending Wrapped for ' + new Date(py, pm, 1).toLocaleDateString(undefined, { month: 'long' });
     }
   }
 
@@ -4980,6 +4612,8 @@
   // ---------- Report view ----------
   function renderReport() {
     wireReportBody();
+    buildYearSelect();
+    renderYearlySummary();
     var val = $reportMonth.value;
     var y, m;
     if (val) { var p = val.split('-'); y = parseInt(p[0], 10); m = parseInt(p[1], 10) - 1; }
@@ -5381,7 +5015,6 @@
         if (isNaN(v) || v <= 0) delete budgets[catId];
         else budgets[catId] = Math.round(v * 100) / 100;
         saveBudgets();
-        renderBudgets(getSummaryData(new Date().getFullYear(), new Date().getMonth()).byCat);
         renderCategoryList();
       });
     });
@@ -5906,10 +5539,6 @@
 
   // ---------- Receipt viewer / editor modal ----------
   var currentReceiptEntryId = null;
-  function openReceipt(entryId) {
-    // Open the full editor (which also shows the receipt)
-    openEntryEditor(entryId);
-  }
   $receiptModalClose.addEventListener('click', function () {
     $receiptModal.classList.remove('show');
     editingEntryId = null;
@@ -9421,12 +9050,13 @@
         return;
       }
       card.hidden = false;
+      $('homeForecastKicker').hidden = !!result.neverRunsOut;
       var dateEl = $('homeForecastDate');
       var daysEl = $('homeForecastDays');
       var balEl = $('homeForecastBalanceVal');
       if (result.neverRunsOut) {
         if (dateEl) {
-          dateEl.textContent = 'Stays positive for a year+';
+          dateEl.textContent = 'Money lasts over a year';
           dateEl.classList.add('is-long');
         }
         if (daysEl) daysEl.textContent = '';
@@ -10604,7 +10234,7 @@
       if (tabSummary) tabSummary.hidden = false;
     }
     if (tab === 'summary') {
-      renderTotals(); renderMonthlySummary(); renderRecent(); renderBackupReminder();
+      renderTotals(); renderRecent(); renderBackupReminder();
       renderHomeForecastCard();
       requestAnimationFrame(layoutDonutCenter);
     }
@@ -10652,7 +10282,7 @@
     else { var n = new Date(); y = n.getFullYear(); m = n.getMonth(); }
     openWrappedModal(y, m);
   });
-  if ($homeRecapBtn) $homeRecapBtn.addEventListener('click', function () {
+  if ($homeRecapCard) $homeRecapCard.addEventListener('click', function () {
     var now = new Date();
     var pm = now.getMonth() - 1, py = now.getFullYear();
     if (pm < 0) { pm = 11; py -= 1; }
@@ -10878,7 +10508,7 @@
   $filterType.addEventListener('change', renderEntries);
   $filterSort.addEventListener('change', renderEntries);
 
-  $summaryMonth.addEventListener('change', function () { renderTotals(); renderMonthlySummary(); });
+  $summaryMonth.addEventListener('change', renderTotals);
   $reportMonth.addEventListener('change', renderReport);
   (function () {
     var backdrop = $('reportMonthBackdrop');
@@ -10893,7 +10523,7 @@
   $reportExportPdfBtn.addEventListener('click', function () { window.print(); });
 
   $yearSelect.addEventListener('change', function () {
-    renderYearlySummary(parseInt($yearSelect.value, 10));
+    renderYearlySummary();
   });
 
   // Close modals on backdrop tap
@@ -11028,7 +10658,6 @@
     renderRecent();
     renderEntries();
     renderTotals();
-    renderMonthlySummary();
     renderBackupReminder();
     if (currentTab === 'report') renderReport();
     if (currentTab === 'settings') buildYearSelect();
