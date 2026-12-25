@@ -9393,6 +9393,15 @@
     if ($('tab-summary')) $('tab-summary').hidden = currentTab !== 'summary';
   }
 
+  /** The range has a switch on two cards; both always show the same choice. */
+  function setForecastRange(days) {
+    forecastChartDays = days;
+    Array.prototype.forEach.call(document.querySelectorAll('.forecast-range-btn'), function (b) {
+      b.setAttribute('aria-pressed', parseInt(b.dataset.forecastDays, 10) === days ? 'true' : 'false');
+    });
+    if (forecastScreenOpen) renderForecastScreen();
+  }
+
   function openForecastScreen() {
     forecastScreenOpen = true;
     if ($('tab-summary')) $('tab-summary').hidden = true;
@@ -10648,12 +10657,7 @@
   });
   var $forecastShowMoreBtn = $('forecastShowMoreBtn');
   if ($forecastShowMoreBtn) $forecastShowMoreBtn.addEventListener('click', function () {
-    forecastChartDays = forecastChartDays < 60 ? 60 : 90;
-    Array.prototype.forEach.call(document.querySelectorAll('.forecast-range-btn'), function (b) {
-      var d = parseInt(b.dataset.forecastDays, 10);
-      b.setAttribute('aria-pressed', d === forecastChartDays ? 'true' : 'false');
-    });
-    if (forecastScreenOpen) renderForecastScreen();
+    setForecastRange(forecastChartDays < 60 ? 60 : 90);
   });
   var $forecastDetailDoneBtn = $('forecastDetailDoneBtn');
   if ($forecastDetailDoneBtn) $forecastDetailDoneBtn.addEventListener('click', closeForecastDetailSheet);
@@ -10713,12 +10717,7 @@
   Array.prototype.forEach.call(document.querySelectorAll('.forecast-range-btn'), function (btn) {
     btn.addEventListener('click', function () {
       var days = parseInt(btn.dataset.forecastDays, 10);
-      if (!days) return;
-      forecastChartDays = days;
-      Array.prototype.forEach.call(document.querySelectorAll('.forecast-range-btn'), function (b) {
-        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
-      });
-      if (forecastScreenOpen) renderForecastScreen();
+      if (days) setForecastRange(days);
     });
   });
   if ($('balanceSheetClose')) $('balanceSheetClose').addEventListener('click', closeBalanceSheet);
