@@ -1,6 +1,7 @@
 /* Expense Logger 2.22.0 — dark-first, iOS-style */
 
 :root {
+  color-scheme: light dark; /* date pickers and menus follow the theme */
   --bg: #0B0C10;
   --card: #16181F;
   --raised: #1F222B;
@@ -1531,7 +1532,7 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 .modal-overlay.sheet.is-over::before { transition: none; }
 
 /* —— Touch (touch.js) —— */
-.sheet-grabber, .sheet-header, .balance-sheet-header { touch-action: none; }
+.sheet-grabber, .sheet-header { touch-action: none; }
 .sheet-grabber { position: relative; }
 .sheet-grabber::after { content: ''; position: absolute; inset: -12px -40vw; } /* the whole top edge can be grabbed */
 .sheet-grabber { transition: background-color var(--fast) var(--ease), transform var(--fast) var(--ease); }
@@ -1550,6 +1551,10 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 .import-rule .del-btn { border: none; color: var(--text-dim); margin-right: calc(-1 * var(--sp-3)); }
 #recentEntries { overflow-x: clip; }
 .import-rule-text { min-width: 0; overflow-wrap: anywhere; }
+
+#recurringEditModal .switch-row { padding-left: 0; padding-right: 0; border: none; margin-bottom: var(--sp-4); }
+.print-only { display: none; }
+@media print { .print-only { display: inline; } }
 
 /* Dropdowns say so with an arrow */
 .modal select:not(.visually-hidden-input) {
@@ -2825,13 +2830,8 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
 .forecast-chart-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
 .forecast-chart-title { font-size: 17px; font-weight: 700; margin: 0; }
 .forecast-chart-sub { font-size: 13px; color: var(--text-dim); margin: 2px 0 0; white-space: nowrap; }
-.forecast-range-toggle {
-  display: flex; background: var(--track); border-radius: 8px; padding: 2px; flex-shrink: 0;
-}
-.forecast-range-btn {
-  border: none; background: transparent; color: var(--text-dim); font-size: 12px; font-weight: 600;
-  padding: 5px 7px; border-radius: 6px; min-width: 34px;
-}
+.forecast-range-toggle { display: flex; margin: 0 0 var(--sp-4); }
+.forecast-range-btn { flex: 1; }
 /* The chosen option, the same in every switch */
 .seg-btn.is-active, .forecast-range-btn[aria-pressed="true"], .activity-range-chip[aria-pressed="true"], .activity-account-segment[aria-pressed="true"] {
   background: var(--pill); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .16);
@@ -2859,10 +2859,6 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
   background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
 .forecast-up-row:last-child { border-bottom: none; }
-.forecast-up-row--major {
-  background: rgba(91, 140, 255, 0.06);
-  padding-top: 14px; padding-bottom: 14px;
-}
 .forecast-up-row--major .forecast-up-title { font-size: 17px; }
 .forecast-up-row--major .forecast-up-amt { font-size: 17px; }
 .forecast-schedule-list { margin-top: 8px; }
@@ -2908,7 +2904,6 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
   display: flex;
   flex-direction: column;
   max-height: min(92dvh, 92vh);
-  padding-bottom: 0;
   box-sizing: border-box;
 }
 .balance-sheet-scroll {
@@ -2918,23 +2913,11 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
-.balance-sheet-actions {
-  flex-shrink: 0;
-  padding: var(--sp-3) 0 calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
-  background: var(--card);
-  border-top: 1px solid var(--sep);
-}
 .balance-input-error {
   margin: calc(-1 * var(--sp-2)) 0 var(--sp-3);
   font-size: 13px;
   font-weight: 600;
   color: var(--danger);
-}
-.balance-sheet-header { display: flex; justify-content: space-between; align-items: center; padding: 0 0 var(--sp-3); }
-.balance-sheet-header h3 { margin: 0; font-size: 20px; font-weight: 700; }
-.balance-sheet-close {
-  width: 32px; height: 32px; border-radius: 50%; border: none; background: var(--raised);
-  color: var(--text); font-size: 16px;
 }
 .balance-sheet-account { display: flex; align-items: center; gap: 10px; padding: 0 0 var(--sp-3); }
 .balance-input-wrap {
@@ -3067,39 +3050,6 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
 #chaseBalanceSheet {
   isolation: isolate;
 }
-.chase-balance-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: var(--sp-4);
-  min-height: 44px;
-}
-.chase-balance-topbar-title {
-  flex: 1 1 auto;
-  margin: 0;
-  text-align: center;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 22px;
-  white-space: nowrap;
-}
-.chase-balance-topbar-btn {
-  flex: 0 0 auto;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 10px 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: none;
-  color: var(--link);
-  font-size: 17px;
-  line-height: 22px;
-  cursor: pointer;
-}
-.chase-balance-topbar-save { font-weight: 600; }
 #chaseBalanceAmountInput {
   width: 100%;
   border: none;
@@ -3144,40 +3094,6 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
   flex-direction: column;
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
   background: var(--card);
-}
-.chase-card-sheet-header {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  min-height: 44px;
-  margin-bottom: var(--sp-3);
-  padding: 0 52px;
-  flex-shrink: 0;
-}
-.chase-card-sheet-header h3 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 22px;
-}
-.sheet-icon-close {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 44px;
-  height: 44px;
-  border: none;
-  border-radius: 50%;
-  background: var(--raised);
-  color: var(--text);
-  font-size: 22px;
-  line-height: 1;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 .chase-card-sheet-scroll {
   overflow-y: auto;
@@ -3309,14 +3225,6 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
   padding: 2px 8px;
   margin-top: 4px;
 }
-.chase-card-sheet-foot {
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--text-dim);
-  text-align: center;
-  margin: var(--sp-3) 0 0;
-  flex-shrink: 0;
-}
 .chase-balance-sheet-scroll { padding-bottom: var(--sp-2); }
 .chase-balance-input-wrap { margin-top: var(--sp-2); }
 .chase-balance-change-line {
@@ -3332,23 +3240,6 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
   color: var(--text);
   font-weight: 600;
 }
-.chase-balance-callout {
-  margin-top: var(--sp-4);
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  background: var(--raised);
-  border-radius: 12px;
-  padding: var(--sp-3);
-}
-.chase-balance-callout p {
-  margin: 0;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--text-dim);
-}
-.balance-info-icon { flex-shrink: 0; color: var(--link); margin-top: 1px; }
-
 /* —— 1.9.0 edit / import / forecast QoL —— */
 .edit-cats.cats { margin: 0 0 var(--sp-2); }
 .edit-category-meta { margin-top: 6px; }

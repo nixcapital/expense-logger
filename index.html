@@ -192,16 +192,17 @@
       </div>
     </div>
 
+    <div class="seg-control forecast-range-toggle" role="group" aria-label="Forecast range">
+      <button type="button" class="seg-btn forecast-range-btn" data-forecast-days="30" aria-pressed="true">30 days</button>
+      <button type="button" class="seg-btn forecast-range-btn" data-forecast-days="60" aria-pressed="false">60 days</button>
+      <button type="button" class="seg-btn forecast-range-btn" data-forecast-days="90" aria-pressed="false">90 days</button>
+    </div>
+
     <div class="card forecast-balance-card" id="forecastBalanceCard">
       <div class="forecast-balance-card-header">
         <div>
           <h2 class="forecast-balance-card-title">What&rsquo;s moving your balance</h2>
           <p class="forecast-balance-card-range" id="forecastBalanceRange">Next 30 days</p>
-        </div>
-        <div class="forecast-range-toggle" role="group" aria-label="Forecast range">
-          <button type="button" class="forecast-range-btn" data-forecast-days="30" aria-pressed="true">30d</button>
-          <button type="button" class="forecast-range-btn" data-forecast-days="60" aria-pressed="false">60d</button>
-          <button type="button" class="forecast-range-btn" data-forecast-days="90" aria-pressed="false">90d</button>
         </div>
       </div>
       <div class="forecast-flow-summary">
@@ -210,7 +211,6 @@
       </div>
       <div class="forecast-flow-bars" id="forecastFlowBars" aria-hidden="true"></div>
       <div class="forecast-breakdown-list" id="forecastBreakdownList"></div>
-      <div class="forecast-breakdown-total" id="forecastBreakdownTotal"></div>
       <div class="forecast-no-income-notice" id="forecastNoIncomeNotice" hidden>
         <span class="forecast-no-income-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 3.2v5.2M8 11.2h.01" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M2.8 11.6h10.4L12.8 8 8 3.6 3.2 8l-.4 3.6z" stroke="currentColor" stroke-width="1"/></svg></span>
         <span><strong>No income found</strong> · Import deposits for an accurate forecast</span>
@@ -223,11 +223,6 @@
         <div>
           <h2 class="forecast-chart-title">Projected balance</h2>
           <p class="forecast-chart-sub" id="forecastLowestSub"></p>
-        </div>
-        <div class="forecast-range-toggle" role="group" aria-label="Chart range">
-          <button type="button" class="forecast-range-btn" data-forecast-days="30" aria-pressed="true">30d</button>
-          <button type="button" class="forecast-range-btn" data-forecast-days="60" aria-pressed="false">60d</button>
-          <button type="button" class="forecast-range-btn" data-forecast-days="90" aria-pressed="false">90d</button>
         </div>
       </div>
       <div class="forecast-chart-wrap" id="forecastChartWrap">
@@ -688,11 +683,15 @@
     </div>
     <div class="field">
       <label for="recEditAmount">Amount</label>
-      <input type="number" id="recEditAmount" inputmode="decimal" step="0.01" min="0">
+      <div class="amount-wrap">
+        <span class="dollar">$</span>
+        <input type="number" id="recEditAmount" inputmode="decimal" step="0.01" min="0">
+      </div>
     </div>
     <div class="field">
-      <label for="recEditDay">Day of month (29–31 use the last day of short months)</label>
+      <label for="recEditDay">Day of month</label>
       <input type="number" id="recEditDay" inputmode="numeric" step="1" min="1" max="31">
+      <p class="hint" id="recEditDayHint" hidden>Shorter months use their last day.</p>
     </div>
     <div class="field">
       <label for="recEditNote">Note</label>
@@ -863,12 +862,12 @@
 <div class="modal-overlay sheet modal-front" id="chaseCardSheet" aria-hidden="true">
   <div class="modal sheet-modal chase-card-sheet-modal">
     <div class="sheet-grabber" aria-hidden="true"></div>
-    <div class="chase-card-sheet-header">
+    <div class="sheet-header">
+      <span class="sheet-header-spacer"></span>
       <h3 id="chaseCardSheetTitle">Chase card</h3>
-      <button type="button" class="sheet-icon-close" id="chaseCardSheetClose" aria-label="Close">&times;</button>
+      <button type="button" class="link-btn" id="chaseCardSheetClose">Done</button>
     </div>
     <div class="chase-card-sheet-scroll" id="chaseCardSheetBody"></div>
-    <p class="chase-card-sheet-foot" id="chaseCardSheetFoot">Purchases count as spending on the day you buy. Checking only changes when the payment posts.</p>
   </div>
 </div>
 
@@ -876,13 +875,12 @@
 <div class="modal-overlay sheet modal-front" id="chaseBalanceSheet" aria-hidden="true">
   <div class="modal sheet-modal chase-balance-sheet-modal">
     <div class="sheet-grabber" aria-hidden="true"></div>
-    <div class="chase-balance-topbar">
-      <button type="button" class="link-btn chase-balance-topbar-btn" id="chaseBalanceCancelBtn">Cancel</button>
-      <h3 class="chase-balance-topbar-title">Balance owed</h3>
-      <button type="button" class="link-btn chase-balance-topbar-btn chase-balance-topbar-save" id="chaseBalanceSaveBtn">Save</button>
+    <div class="sheet-header">
+      <button type="button" class="link-btn" id="chaseBalanceCancelBtn">Cancel</button>
+      <h3 id="chaseBalanceTitle">Chase card</h3>
+      <button type="button" class="link-btn" id="chaseBalanceSaveBtn">Save</button>
     </div>
     <div class="chase-balance-sheet-scroll">
-      <div class="balance-sheet-account" id="chaseBalanceSheetAccount"></div>
       <label class="balance-input-wrap chase-balance-input-wrap">
         <span class="balance-input-label">Balance owed</span>
         <input type="text" id="chaseBalanceAmountInput" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="Balance owed" aria-describedby="chaseBalanceAmountError">
@@ -907,10 +905,7 @@
         <span class="balance-input-label">Autopay due date</span>
         <input type="date" id="chaseStatementDueInput" aria-label="Autopay due date">
       </label>
-      <div class="balance-info-callout chase-balance-callout">
-        <span class="balance-info-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.25" stroke="currentColor"/><path d="M8 7v4M8 5.2h.01" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg></span>
-        <p>Use the current balance in the Chase app, not the statement balance. A correction isn&rsquo;t spending and doesn&rsquo;t change Checking.</p>
-      </div>
+      <p class="hint">Use the current balance in the Chase app, not the statement balance.</p>
     </div>
     <div id="chaseBalanceDiscardScrim" class="discard-bar" role="alert" aria-hidden="true">
       <span>Discard your changes?</span>
@@ -924,12 +919,12 @@
 <div class="modal-overlay sheet modal-front" id="balanceSheet">
   <div class="modal sheet-modal balance-sheet-modal">
     <div class="sheet-grabber" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <button type="button" class="link-btn" id="balanceSheetClose">Cancel</button>
+      <h3 id="balanceSheetTitle">Checking</h3>
+      <button type="button" class="link-btn" id="balanceSaveBtn">Save</button>
+    </div>
     <div class="balance-sheet-scroll">
-      <div class="balance-sheet-header">
-        <h3>Set current balance</h3>
-        <button type="button" class="balance-sheet-close" id="balanceSheetClose" aria-label="Close">✕</button>
-      </div>
-      <div class="balance-sheet-account" id="balanceSheetAccount"></div>
       <label class="balance-input-wrap">
         <span class="balance-input-label">Current balance</span>
         <input type="text" id="balanceAmountInput" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="Current balance" aria-describedby="balanceAmountError">
@@ -942,15 +937,8 @@
         <span class="chevron">›</span>
       </button>
       <input type="date" id="balanceAsOfInput" class="visually-hidden-input" tabindex="-1">
-      <div class="balance-info-callout" id="balanceInfoCallout">
-        <span class="account-mini-icon" style="background:#20C99722;color:#20C997" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M2.5 6.5V12a1 1 0 001 1h9a1 1 0 001-1V6.5" stroke="currentColor" stroke-width="1.25"/><path d="M1.5 5.5h13v2H1.5v-2z" stroke="currentColor" stroke-width="1.25"/></svg></span>
-        <p>Use the balance in your bank app. Bank CSV exports don't always include a balance, so this is where your forecast starts.</p>
-      </div>
       <p class="balance-sheet-foot" id="balanceSheetFoot"></p>
       <div id="balanceSheetName"></div>
-    </div>
-    <div class="balance-sheet-actions">
-      <button type="button" class="save-btn" id="balanceSaveBtn">Save balance</button>
     </div>
   </div>
 </div>

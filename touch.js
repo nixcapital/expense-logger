@@ -22,7 +22,7 @@
   var sheet = null;
 
   document.addEventListener('touchstart', function (e) {
-    var handle = e.touches.length === 1 && e.target.closest && e.target.closest('.sheet-grabber, .sheet-header, .balance-sheet-header');
+    var handle = e.touches.length === 1 && e.target.closest && e.target.closest('.sheet-grabber, .sheet-header');
     var overlay = handle && handle.closest('.modal-overlay.show');
     sheet = overlay ? { overlay: overlay, modal: overlay.querySelector('.modal'), y: e.touches[0].clientY, dy: 0, on: false, track: [] } : null;
   }, { passive: true });

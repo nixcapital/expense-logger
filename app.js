@@ -4708,7 +4708,7 @@
     var html = '';
     html += '<div class="card report-chart-card">';
     html += '<div class="report-chart-head">';
-    html += '<div><div class="report-label">Spent in ' + monthName(new Date(y, m, 1)) + '</div>';
+    html += '<div><div class="report-label">Spent<span class="print-only"> in ' + monthName(new Date(y, m, 1)) + '</span></div>';
     html += '<div class="report-total">' + fmtMoneyDisplay(data.total) + '</div></div>';
     html += '<div class="seg-control report-chart-toolbar no-print" role="group" aria-label="Chart range">';
     html += segButton('data-report-range', '6', '6 mo', rangeMonths === 6);
@@ -5169,6 +5169,7 @@
     editingRecId = id;
     $('recEditAmount').value = rec.amount;
     $('recEditDay').value = rec.dayOfMonth;
+    showRecDayHint();
     $('recEditNote').value = rec.note || '';
     var sel = $('recEditAccount');
     var html = '<option value="">None</option>';
@@ -5209,6 +5210,8 @@
   }
   $('recEditCancelBtn').addEventListener('click', function () { $recEditModal.classList.remove('show'); });
   $('recEditSaveBtn').addEventListener('click', saveRecurringEdit);
+  function showRecDayHint() { $('recEditDayHint').hidden = !($('recEditDay').value > 28); }
+  $('recEditDay').addEventListener('input', showRecDayHint);
   holdToConfirm($('recEditDeleteBtn'), 1500, deleteRecurringFromEditor);
 
   // ---------- Add entry ----------
@@ -8879,7 +8882,9 @@
     html += '<p class="chase-card-hero-amt">' + (owed != null ? formatCardOwedLabel(owed) : '—') + '</p>';
     html += '<p class="chase-card-hero-asof">As of today, ' + escHtml(formatBalanceAsOfLabel(localDateStamp()).replace(/^Today, /, '')) + '</p>';
     html += '</div>';
-    if (snap && snap.ok) {
+    if (snap && snap.ok && !snap.purchasesTotal && !snap.paymentsTotal) {
+      // Nothing to add up: the balance is the one you set.
+    } else if (snap && snap.ok) {
       html += '<div class="chase-card-math">';
       html += '<div class="chase-card-math-row"><span>Set on ' + escHtml(formatCardAnchorShort(chase.balanceAsOf)) + '</span><span>' + fmtMoneyDisplay(snap.anchorAmount) + '</span></div>';
       html += '<div class="chase-card-math-row"><span>Purchases</span><span>' + (snap.purchasesTotal ? '+' : '') + fmtMoneyDisplay(snap.purchasesTotal) + '</span></div>';
@@ -8908,7 +8913,7 @@
       }
     }
     if (credits.length || (snap && snap.ok)) {
-      html += '<div class="chase-card-section-label"><span>Payments &amp; credits</span></div>';
+      html += '<div class="chase-card-section-label"><span>' + (credits.length ? 'Payments &amp; credits' : 'Payments') + '</span></div>';
       credits.slice(0, 5).forEach(function (e) {
         var pair = findCardPaymentPairForCreditEntry(e);
         var isPay = pair && FC && FC.isCardPaymentCreditEntry && FC.isCardPaymentCreditEntry(e);
@@ -9037,13 +9042,13 @@
     var nowAmt = snap && snap.ok ? snap.owed : null;
     var inp = $('chaseBalanceAmountInput');
     var val = parseMoneyInput(inp && inp.value);
-    if (nowAmt == null || isNaN(val)) {
+    if (nowAmt == null || isNaN(val) || Math.abs(val - nowAmt) < 0.005) {
       line.hidden = true;
       return;
     }
     line.hidden = false;
     if ($('chaseBalanceNowLine')) $('chaseBalanceNowLine').textContent = 'In the app now: ' + formatCardOwedLabel(nowAmt);
-    if ($('chaseBalanceDeltaLine')) $('chaseBalanceDeltaLine').textContent = Math.abs(val - nowAmt) < 0.005 ? '' : formatCardOwedSignedDelta(val - nowAmt);
+    if ($('chaseBalanceDeltaLine')) $('chaseBalanceDeltaLine').textContent = formatCardOwedSignedDelta(val - nowAmt);
   }
 
   function hideChaseBalanceDiscardPrompt() {
@@ -9088,13 +9093,7 @@
     var startVal = snap && snap.ok ? snap.owed : (typeof chase.currentBalance === 'number' ? chase.currentBalance : null);
     var asOf = normalizeBalanceAsOfDate(chase.balanceAsOf || localDateStamp());
     chaseBalanceDraftInitial = { amount: startVal, asOf: asOf };
-    var acctRow = $('chaseBalanceSheetAccount');
-    if (acctRow) {
-      var checking = getCheckingAccount();
-      var sub = 'Credit card';
-      if (checking) sub += ' · paid from ' + checking.name;
-      acctRow.innerHTML = accountMiniIconHTML(chase) + '<div><div class="settings-account-name">' + escHtml(chase.name) + '</div><div class="settings-account-sub">' + escHtml(sub) + '</div></div>';
-    }
+    $('chaseBalanceTitle').textContent = chase.name;
     var inp = $('chaseBalanceAmountInput');
     if (inp) inp.value = startVal != null && !isNaN(startVal) ? fmtMoneyDisplay(startVal) : '';
     if ($('chaseStatementAmountInput')) $('chaseStatementAmountInput').value = typeof chase.statementBalance === 'number' ? fmtMoneyDisplay(chase.statementBalance) : '';
@@ -9433,10 +9432,6 @@
     }
     var bars = $('forecastFlowBars');
     if (bars) bars.innerHTML = renderForecastFlowBarsHTML(breakdown);
-    var total = $('forecastBreakdownTotal');
-    if (total) {
-      total.innerHTML = '<span>Net change \u00B7 ' + breakdown.windowDays + ' days</span><span class="' + (breakdown.net < 0 ? 'forecast-flow-net is-neg' : 'forecast-flow-net is-pos') + '">' + fmtForecastWhole(breakdown.net, { alwaysPlus: true }) + '</span>';
-    }
     var notice = $('forecastNoIncomeNotice');
     if (notice) notice.hidden = !result.noIncomeDetected || breakdown.income > 0;
     Array.prototype.forEach.call(list.querySelectorAll('[data-forecast-detail]'), function (btn) {
@@ -9511,10 +9506,6 @@
     });
     if (belowZero) {
       return 'Drops below $0 on ' + formatForecastShortDate(belowZero.ts);
-    }
-    var lowPt = sim.lowestInWindow || sim.lowest;
-    if (lowPt) {
-      return 'Lowest ' + fmtMoneyDisplay(lowPt.balance) + ' on ' + formatForecastShortDate(lowPt.ts);
     }
     return '';
   }
@@ -10227,7 +10218,7 @@
     bindBalanceSheetViewport();
     var sheet = $('balanceSheet');
     var showName = function (a) {
-      $('balanceSheetAccount').innerHTML = accountMiniIconHTML(a) + '<div><div class="settings-account-name">' + escHtml(a.name) + '</div><div class="settings-account-sub">Bank account</div></div>';
+      $('balanceSheetTitle').textContent = a.name;
     };
     showName(acct);
     mountAccountNameField($('balanceSheetName'), acct, showName);

@@ -65,12 +65,12 @@ try {
   });
   await page.click('#chaseCardSheetClose');
 
-  // Both range switches agree with what is shown, at the start and after a tap.
+  // The range switch agrees with what is shown, at the start and after a tap.
   await page.click('.tab-btn[data-tab="summary"]');
   await page.click('#homeForecastCard');
   await page.waitForSelector('#forecastUpcomingList .forecast-up-row');
   const pressed = () => page.$$eval('.forecast-range-btn[aria-pressed="true"]', (els) => els.map((e) => e.dataset.forecastDays));
-  assert.deepStrictEqual(await pressed(), ['30', '30']);
+  assert.deepStrictEqual(await pressed(), ['30']);
   assert.strictEqual(await page.innerText('#forecastUpcomingWindow'), 'Next 30 days');
   const strip = await page.$$eval('#forecastUpcomingList .forecast-up-row', (rows) => rows.map((r) => {
     const last = r.children[1].lastElementChild.getBoundingClientRect();
@@ -78,7 +78,7 @@ try {
   }));
   assert.ok(Math.max(...strip) <= 16, 'no empty strip under rows: ' + strip);
   await page.locator('.forecast-range-btn[data-forecast-days="60"]').first().click();
-  assert.deepStrictEqual(await pressed(), ['60', '60']);
+  assert.deepStrictEqual(await pressed(), ['60']);
   assert.strictEqual(await page.innerText('#forecastUpcomingWindow'), 'Next 60 days');
   assert.deepStrictEqual(errors, []);
   console.log('forecast-card-screen-test: all assertions passed');
