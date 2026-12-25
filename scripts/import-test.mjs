@@ -103,7 +103,7 @@ async function run() {
   await confirmImport(page);
   let n1 = await page.evaluate(() => {
     const all = JSON.parse(localStorage.getItem('expenseLogger.entries.v1'));
-    return { all: all.length, spending: all.filter((e) => !e.isTransfer).length, xfer: all.filter((e) => e.isTransfer).length };
+    return { all: all.length, spending: all.filter((e) => !e.isTransfer && !e.isDeposit).length, xfer: all.filter((e) => e.isTransfer).length };
   });
   results.push(['card first import', n1.spending === 5 && n1.xfer === 1, JSON.stringify(n1)]);
 
@@ -114,7 +114,7 @@ async function run() {
   let t2 = await toastText(page);
   let n2 = await page.evaluate(() => {
     const all = JSON.parse(localStorage.getItem('expenseLogger.entries.v1'));
-    return { spending: all.filter((e) => !e.isTransfer).length, all: all.length };
+    return { spending: all.filter((e) => !e.isTransfer && !e.isDeposit).length, all: all.length };
   });
   results.push(['card reimport dupes', n2.spending === 5 && /duplicate|already imported|skipped|tagged/i.test(dupSummary), JSON.stringify(n2) + ' ' + t2]);
 
@@ -131,7 +131,7 @@ async function run() {
   const nEdited = await page.evaluate(() => {
     const all = JSON.parse(localStorage.getItem('expenseLogger.entries.v1'));
     return {
-      spending: all.filter((e) => !e.isTransfer).length,
+      spending: all.filter((e) => !e.isTransfer && !e.isDeposit).length,
       river: all.filter((e) => (e.note || '').indexOf('RIVER CAFE') !== -1).length
     };
   });
