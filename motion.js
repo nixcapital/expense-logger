@@ -70,6 +70,32 @@
     });
   }
 
+  // ---------- Rows leaving and coming back ----------
+  function squash(h) { return { height: h, minHeight: 0, paddingTop: 0, paddingBottom: 0, marginTop: 0, marginBottom: 0, borderWidth: 0 }; }
+
+  /** Fades the row, closes the gap, then calls `render` to draw the list without it. */
+  function collapse(el, render) {
+    if (!el || reduced() || !el.offsetHeight || !el.animate) { render(); return; }
+    var over = false;
+    var done = function () { if (!over) { over = true; render(); } };
+    // Behind a sheet nobody would see it: wait until the sheet is out of the way.
+    var wait = document.documentElement.classList.contains('sheet-open') ? 180 : 0;
+    el.style.overflow = 'hidden';
+    el.style.pointerEvents = 'none';
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, delay: wait, easing: 'ease-out', fill: 'forwards' });
+    el.animate([{ height: el.offsetHeight + 'px' }, squash('0px')], { duration: 170, delay: wait + 90, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
+    setTimeout(done, wait + 260);
+  }
+
+  /** The other way round, for Undo: the gap opens and the row fades in. */
+  function reveal(el) {
+    if (!el || reduced() || !el.animate) return;
+    var from = squash('0px');
+    from.opacity = 0;
+    from.overflow = 'hidden';
+    el.animate([from, { height: el.offsetHeight + 'px', overflow: 'hidden' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+
   // ---------- Sliding pill ----------
   // Switches are often drawn again when tapped, so the pill is a stand-in that glides from the old
   // choice to the new one and then leaves; the real button carries the look before and after.
@@ -177,5 +203,5 @@
     btn._swapTimer = setTimeout(function () { btn.classList.remove('is-done'); }, 1600);
   }
 
-  window.Motion = { reduced: reduced, shake: shake, pulse: pulse, roll: roll, stagger: stagger, expand: expand, decode: decode, swapToCheck: swapToCheck };
+  window.Motion = { reduced: reduced, shake: shake, pulse: pulse, roll: roll, stagger: stagger, expand: expand, collapse: collapse, reveal: reveal, decode: decode, swapToCheck: swapToCheck };
 })();
