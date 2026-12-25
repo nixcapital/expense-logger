@@ -4638,6 +4638,20 @@
   }
 
   // ---------- Report view ----------
+  // Money into bank accounts. Transfers and card refunds are not income.
+  function reportIncomeHTML(y, m) {
+    var list = entries.filter(function (e) {
+      return isDepositEntry(e) && !e.isTransfer && !e.excluded && !isCardAccount(e.accountId) && isSameMonth(e.ts, y, m);
+    }).sort(function (a, b) { return b.ts - a.ts; });
+    if (!list.length) return '';
+    var total = list.reduce(function (sum, e) { return sum + e.amount; }, 0);
+    return '<div class="report-section" id="reportIncome"><h3>Income</h3>'
+      + '<table class="report-table report-tx-table"><thead><tr><th>Date</th><th>Note</th><th>Amount</th></tr></thead><tbody>'
+      + list.map(renderReportTxRow).join('')
+      + '<tr><td colspan="2"><strong>Total</strong></td><td><strong>' + fmtMoneyDisplay(total) + '</strong></td></tr></tbody></table>'
+      + '<p class="hint">Not part of the spending total above.</p></div>';
+  }
+
   function renderReport() {
     wireReportBody();
     buildYearSelect();
@@ -4729,6 +4743,7 @@
       html += '<div class="empty">No transactions this month.</div>';
     }
     html += '</div>';
+    html += reportIncomeHTML(y, m);
 
     html += '</div>';
     $reportBody.innerHTML = html;
