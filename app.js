@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.7.1';
+  var APP_VERSION = '2.12.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var DEFAULT_ACCOUNT_CHECKING = 'acct-checking';
@@ -335,20 +335,15 @@
   var $receiptClearBtn = $('receiptClearBtn');
 
   var $totalVal = $('totalVal');
-  var $monthLbl = $('summaryMonthLabel');
   var $entriesCt = $('entriesCount');
   var $entriesEl = $('entries');
   var $recentEl = $('recentEntries');
-  var $legendEl = $('legend');
-  var $insightsList = $('insightsList');
   var $donutChart = $('donutChart');
   var $donutCenterLabel = $('donutCenterLabel');
   var $donutCenterValue = $('donutCenterValue');
   var $donutCenterSub = $('donutCenterSub');
-  var $trendChart = $('trendChart');
-  var $trendCompare = $('trendCompare');
+  var $legendEl = $('legend');
   var $dailyChart = $('dailyChart');
-  var $dailyMonthLabel = $('dailyMonthLabel');
   var $dailySubtitle = $('dailySubtitle');
   var $dailyLegend = $('dailyLegend');
   var $exportBtn = $('exportBtn');
@@ -357,16 +352,13 @@
   var $undoText = $('undoText');
   var $undoBtn = $('undoBtn');
 
-  var $budgetList = $('budgetList');
   var $budgetEditList = $('budgetEditList');
   var $budgetSettings = $('budgetSettings');
   var $categoryList = $('categoryList');
   var $recurringList = $('recurringList');
-  var $monthlySummary = $('monthlySummary');
   var $yearlySummary = $('yearlySummary');
   var $yearSelect = $('yearSelect');
   var $summaryMonth = $('summaryMonth');
-  var $yearLabel = $('yearLabel');
 
   var $reportMonth = $('reportMonth');
   var $reportBody = $('reportBody');
@@ -478,13 +470,11 @@
   var $addDateRow = $('addDateRow');
   var $heroBudgetWrap = $('heroBudgetWrap');
   var $heroBudgetFill = $('heroBudgetFill');
-  var $heroBudgetPct = $('heroBudgetPct');
   var $heroBudgetMeta = $('heroBudgetMeta');
   var $heroBudgetPace = $('heroBudgetPace');
   var $summaryMonthPillLabel = $('summaryMonthPillLabel');
   var $reportMonthPillLabel = $('reportMonthPillLabel');
   var $homeRecapCard = $('homeRecapCard');
-  var $homeRecapBtn = $('homeRecapBtn');
   var $homeRecapText = $('homeRecapText');
   var $wrappedModal = $('wrappedModal');
   var $wrappedStories = $('wrappedStories');
@@ -545,16 +535,6 @@
   function isSameMonth(ts, y, m) {
     var d = new Date(ts);
     return d.getFullYear() === y && d.getMonth() === m;
-  }
-  function dateLabel(ts) {
-    var d = new Date(ts);
-    var today = new Date();
-    var isToday = d.getFullYear() === today.getFullYear()
-      && d.getMonth() === today.getMonth()
-      && d.getDate() === today.getDate();
-    var time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-    if (isToday) return 'Today, ' + time;
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ', ' + time;
   }
   function csvField(s) {
     s = String(s == null ? '' : s);
@@ -920,6 +900,12 @@
     return isPaycheckDeposit(note) ? INCOME_CATEGORY_ID : null;
   }
 
+  // Money into a card is a refund: it lowers what you owe and is never income.
+  function isCardAccount(id) {
+    var acct = getAccount(id);
+    return !!acct && acct.type === 'credit_card';
+  }
+
   function loadAccounts() {
     try {
       var raw = localStorage.getItem(ACCOUNTS_KEY);
@@ -1127,26 +1113,17 @@
     var neg = false;
     if (/^\(.+\)$/.test(s)) {
       neg = true;
-      s = s.slice(1, -1).trim();
-    } else if (/^-/.test(s)) {
+      s = s.slice(1, -1);
+    }
+    s = s.replace(/[$\s]/g, '').replace(/^\u2212/, '-');
+    if (/^-/.test(s)) {
       neg = true;
-      s = s.replace(/^-+/, '');
+      s = s.slice(1);
     }
-    s = s.replace(/\$/g, '').replace(/\u00a0/g, ' ').replace(/\s/g, '');
-    var hasComma = s.indexOf(',') !== -1;
-    var hasDot = s.indexOf('.') !== -1;
-    if (hasComma && hasDot) {
-      s = s.replace(/,/g, '');
-    } else if (hasComma && !hasDot) {
-      s = s.replace(',', '.');
-    } else if (hasComma) {
-      s = s.replace(/,/g, '');
-    }
-    s = s.replace(/[^0-9.]/g, '');
-    if (!s || s === '.') return NaN;
-    if ((s.match(/\./g) || []).length > 1) return NaN;
+    if (/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(s)) s = s.replace(/,/g, ''); // 1,250 or 1,250.50
+    else if (/^\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.'); // 2378,42
+    if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
     var v = parseFloat(s);
-    if (isNaN(v)) return NaN;
     if (neg) v = -v;
     return Math.round(v * 100) / 100;
   }
@@ -1889,37 +1866,59 @@
   }
 
   // ---------- Recurring ----------
+  // Months are counted as year * 12 + month. postedThrough ('YYYY-MM') is the last month an item
+  // is done with, so a missed month is posted once and a deleted row does not come back.
+  function monthLabel(i) { return Math.floor(i / 12) + '-' + pad2(i % 12 + 1); }
+
+  // No postedThrough yet (item from an older version): an empty month could be one the user
+  // deleted on purpose, so only the current month is looked at. Catch-up starts from here.
+  function recurringPostedThrough(rec, current) {
+    var parts = /^(\d{4})-(\d{2})$/.exec(rec.postedThrough || '');
+    var last = parts ? +parts[1] * 12 + (+parts[2] - 1) : current - 1;
+    return Math.max(last, current - 12);
+  }
+
   function processRecurring() {
     if (recurringItems.length === 0) return;
     var now = new Date();
-    var y = now.getFullYear();
-    var m = now.getMonth();
-    var today = now.getDate();
-    var added = false;
+    var current = now.getFullYear() * 12 + now.getMonth();
+    var rows = [];
+    var marks = [];
 
     recurringItems.forEach(function (rec) {
-      if (rec.paused) return;
-      var already = entries.some(function (e) {
-        return e.recurringId === rec.id && isSameMonth(e.ts, y, m);
-      });
-      if (already) return;
-      if (today >= rec.dayOfMonth) {
+      var done = recurringPostedThrough(rec, current);
+      for (var i = done + 1; i <= current; i++) {
+        var y = Math.floor(i / 12);
+        var m = i % 12;
         var day = Math.min(rec.dayOfMonth, daysInMonth(y, m));
-        var d = new Date(y, m, day, 12, 0, 0, 0);
+        if (i === current && (rec.paused || now.getDate() < day)) break;
+        done = i;
+        if (rec.paused) continue; // months it was paused are not posted later
+        var already = entries.some(function (e) { return e.recurringId === rec.id && isSameMonth(e.ts, y, m); });
+        if (already) continue;
         var row = {
           id: uid(),
           amount: rec.amount,
           categoryId: rec.categoryId,
           note: rec.note || '',
-          ts: d.getTime(),
+          ts: new Date(y, m, day, 12, 0, 0, 0).getTime(),
           recurringId: rec.id
         };
         if (rec.accountId) row.accountId = rec.accountId;
-        entries.push(row);
-        added = true;
+        rows.push(row);
       }
+      if (rec.postedThrough !== monthLabel(done)) marks.push({ rec: rec, through: monthLabel(done) });
     });
-    if (added) saveEntries();
+
+    if (rows.length) {
+      var prev = entries;
+      entries = entries.concat(rows);
+      if (!saveEntries()) { entries = prev; return; }
+    }
+    if (marks.length) {
+      marks.forEach(function (k) { k.rec.postedThrough = k.through; });
+      saveRecurring();
+    }
   }
 
   // ---------- Migration ----------
@@ -2022,103 +2021,56 @@
   }
 
   // ---------- Entry row rendering ----------
-  function createEntryRow(e) {
+  function recentDateLabel(ts) {
+    if (dayKey(ts) === dayKey(Date.now())) return 'Today';
+    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  function createRecentRow(e) {
     var cat = getCat(e.categoryId);
+    var note = String(e.note || '').trim();
     var row = document.createElement('div');
-    row.className = 'entry';
+    row.className = 'activity-row recent-row';
     row.dataset.id = e.id;
-
-    // Click row (except buttons) to edit
-    row.addEventListener('click', function (ev) {
-      if (ev.target.closest && ev.target.closest('button')) return;
-      openEntryEditor(e.id);
-    });
-
-    var info = document.createElement('div');
-    info.className = 'entry-info';
-
-    var top = document.createElement('div');
-    top.className = 'top';
-
-    var pill = document.createElement('span');
-    pill.className = 'cat-pill cat-pill--icon';
-    pill.style.color = cat.color;
-    pill.style.borderColor = cat.color + '55';
-    pill.innerHTML = iconBadge(cat, 'xs') + '<span>' + escHtml(cat.name) + '</span>';
-    top.appendChild(pill);
-
-    if (e.recurringId) {
-      var badge = document.createElement('span');
-      badge.className = 'recurring-badge';
-      badge.textContent = 'Recurring';
-      top.appendChild(badge);
-    }
-    info.appendChild(top);
-
-    if (e.note) {
-      var note = document.createElement('div');
-      note.className = 'note';
-      note.textContent = e.note;
-      info.appendChild(note);
-    }
-    var date = document.createElement('div');
-    date.className = 'date';
-    date.textContent = dateLabel(e.ts);
-    info.appendChild(date);
-
-    var right = document.createElement('div');
-    right.className = 'entry-right';
+    // The title button stretches over the row, so the whole row opens the editor.
+    row.innerHTML = '<span class="cat-chip cat-chip--badge">' + iconBadge(cat, 'sm') + '</span>'
+      + '<span class="row-main"><button type="button" class="row-title recent-open">' + escHtml(note || cat.name) + '</button>'
+      + (note ? '<span class="row-sub">' + escHtml(cat.name) + '</span>' : '') + '</span>'
+      + '<span class="recent-side"><span class="row-amt">' + fmtMoneyDisplay(e.amount) + '</span>'
+      + '<span class="row-sub">' + escHtml(recentDateLabel(e.ts)) + '</span></span>'
+      + '<span class="chevron" aria-hidden="true">›</span>';
+    row.querySelector('.recent-open').addEventListener('click', function () { openEntryEditor(e.id); });
 
     if (e.hasReceipt) {
-      var thumb = document.createElement('img');
-      thumb.className = 'receipt-thumb';
-      thumb.alt = 'Receipt';
-      thumb.loading = 'lazy';
-      thumb.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        openReceipt(e.id);
-      });
       idbGet('receipt:' + e.id).then(function (rec) {
-        if (rec && rec.dataURL) { thumb.src = rec.dataURL; return; }
+        if (rec && rec.dataURL) {
+          var thumb = document.createElement('img');
+          thumb.className = 'receipt-thumb';
+          thumb.alt = 'Receipt';
+          thumb.src = rec.dataURL;
+          row.insertBefore(thumb, row.querySelector('.recent-side'));
+          return;
+        }
         // Flag kept on purpose: a restored entry should still say a receipt existed.
         var missing = document.createElement('span');
         missing.className = 'receipt-missing';
         missing.textContent = 'Photo missing';
-        if (thumb.parentNode) thumb.parentNode.replaceChild(missing, thumb);
+        row.querySelector('.row-main').appendChild(missing);
       }).catch(function () {});
-      right.appendChild(thumb);
     }
-
-    var amt = document.createElement('span');
-    amt.className = 'entry-amt';
-    amt.textContent = fmtMoneyDisplay(e.amount);
-    right.appendChild(amt);
-
-    var del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'del-btn';
-    del.setAttribute('aria-label', 'Delete');
-    del.textContent = '✕';
-    del.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      softDeleteEntry(e.id);
-    });
-    right.appendChild(del);
-
-    row.appendChild(info);
-    row.appendChild(right);
     return row;
   }
 
   function renderRecent() {
     var recent = entries.filter(function (e) { return entryCountsAsSpending(e); })
       .sort(function (a, b) { return b.ts - a.ts; }).slice(0, 5);
+    $('viewAllBtn').hidden = recent.length === 0;
     if (recent.length === 0) {
-      $recentEl.innerHTML = '<div class="empty">No expenses yet.<br>Add your first one above ↑</div>';
+      $recentEl.innerHTML = '<div class="empty">No expenses yet. Tap + to add one.</div>';
       return;
     }
     var frag = document.createDocumentFragment();
-    recent.forEach(function (e) { frag.appendChild(createEntryRow(e)); });
+    recent.forEach(function (e) { frag.appendChild(createRecentRow(e)); });
     $recentEl.innerHTML = '';
     $recentEl.appendChild(frag);
     refreshIconObservers($recentEl);
@@ -2333,6 +2285,14 @@
     return { y: parseInt(p[0], 10), m: parseInt(p[1], 10) - 1 };
   }
 
+  // "12.50" and "$12.5" find $12.50; "12" finds any amount from $12.00 to $12.99.
+  function amountMatchesSearch(amount, q) {
+    var typed = q.replace(/[$,\s]/g, '');
+    if (!/^\d+(\.\d{0,2})?$/.test(typed)) return false;
+    var text = Math.abs(amount).toFixed(2);
+    return typed.indexOf('.') === -1 ? text.split('.')[0] === typed : text.indexOf(typed) === 0;
+  }
+
   function getFilteredEntries() {
     var q = ($searchInput.value || '').toLowerCase().trim();
     var catFilter = $filterCategory.value;
@@ -2346,9 +2306,10 @@
 
     if (q) {
       list = list.filter(function (e) {
-        var cat = getCat(e.categoryId);
-        return (e.note && e.note.toLowerCase().indexOf(q) !== -1)
-            || cat.name.toLowerCase().indexOf(q) !== -1;
+        var acct = getAccount(e.accountId);
+        return [e.note, e.bankText, getCat(e.categoryId).name, acct && acct.name].some(function (text) {
+          return text && String(text).toLowerCase().indexOf(q) !== -1;
+        }) || amountMatchesSearch(e.amount, q);
       });
     }
     if (catFilter) list = list.filter(function (e) { return e.categoryId === catFilter; });
@@ -3420,12 +3381,17 @@
     });
   }
 
+  // Income isn't spending, so a limit saved on it is kept but never used.
+  function budgetFor(catId) {
+    return catId !== 'income' && budgets[catId] > 0 ? budgets[catId] : 0;
+  }
+
+  function budgetCategories() {
+    return categories.filter(function (c) { return c.id !== 'income'; });
+  }
+
   function getTotalBudgetLimit() {
-    var sum = 0;
-    categories.forEach(function (c) {
-      if (budgets[c.id] && budgets[c.id] > 0) sum += budgets[c.id];
-    });
-    return sum;
+    return categories.reduce(function (sum, c) { return sum + budgetFor(c.id); }, 0);
   }
 
   function cssVar(name, fallback) {
@@ -3531,7 +3497,8 @@
     var box = innerD * 0.76;
     wrap.style.setProperty('--donut-inner-box', Math.round(box) + 'px');
 
-    var valueText = ($donutCenterValue.textContent || '').trim();
+    // The value uses tabular digits, so measure every digit as wide as a 0.
+    var valueText = ($donutCenterValue.textContent || '').trim().replace(/\d/g, '0');
     var minVal = 11;
     var maxVal = 22;
     var valueSize = maxVal;
@@ -3689,35 +3656,33 @@
 
   function prepareDonutChart(byCat, total) {
     lastDonutData = { byCat: byCat, total: total };
+    $('categoryCard').hidden = total === 0;
     updateDonutCenter(selectedLegendCatId, total, byCat);
   }
 
   function renderLegendInteractive(byCat, total) {
     if (!$legendEl) return;
-    if (total === 0) {
-      $legendEl.innerHTML = '<div class="empty chart-empty">Add expenses to see your category breakdown.</div>';
-      return;
-    }
     var rows = categories
       .map(function (c) { return { c: c, amt: byCat[c.id] || 0 }; })
       .filter(function (r) { return r.amt > 0; })
       .sort(function (a, b) { return b.amt - a.amt; });
     $legendEl.innerHTML = '';
     rows.forEach(function (r) {
-      var pct = total > 0 ? Math.round((r.amt / total) * 100) : 0;
       var row = document.createElement('button');
       row.type = 'button';
       row.className = 'legend-row legend-btn' + (selectedLegendCatId === r.c.id ? ' active' : '');
-      var budgetLimit = budgets[r.c.id] || 0;
-      var budgetPct = budgetLimit > 0 ? Math.min(100, (r.amt / budgetLimit) * 100) : 0;
+      row.setAttribute('aria-pressed', selectedLegendCatId === r.c.id ? 'true' : 'false');
+      var budgetLimit = budgetFor(r.c.id);
+      var over = budgetLimit > 0 && r.amt > budgetLimit;
+      var limitText = '';
       var budgetBar = '';
       if (budgetLimit > 0) {
-        var bColor = r.amt > budgetLimit ? cssVar('--danger', '#FF5A5F') : safeColor(r.c.color);
-        budgetBar = '<div class="legend-budget-bar"><div class="legend-budget-fill" style="width:' + budgetPct + '%;background:' + bColor + '"></div></div>';
+        limitText = '<span class="legend-limit"> of ' + fmtMoneyDisplay(budgetLimit) + '</span>';
+        budgetBar = '<div class="legend-budget-bar"><div class="legend-budget-fill' + (over ? ' over' : '')
+          + '" style="width:' + Math.min(100, (r.amt / budgetLimit) * 100) + '%"></div></div>';
       }
-      row.innerHTML = '<span class="name">' + iconBadge(r.c, 'sm') + ' '
-        + escHtml(r.c.name) + ' <span class="pct">· ' + pct + '%</span></span>'
-        + '<span class="amt">' + fmtMoneyDisplay(r.amt) + '</span>' + budgetBar;
+      row.innerHTML = '<span class="name">' + iconBadge(r.c, 'sm') + escHtml(r.c.name) + '</span>'
+        + '<span class="amt' + (over ? ' over' : '') + '">' + fmtMoneyDisplay(r.amt) + limitText + '</span>' + budgetBar;
       row.addEventListener('click', function () {
         selectedLegendCatId = selectedLegendCatId === r.c.id ? null : r.c.id;
         renderLegendInteractive(byCat, total);
@@ -3731,15 +3696,9 @@
     refreshIconObservers($legendEl);
   }
 
-  var trendCtx = null;
   var dailyCtx = null;
   var chartDpr = Math.min(window.devicePixelRatio || 1, 2);
 
-  function getTrendCtx() {
-    if (!$trendChart) return null;
-    if (!trendCtx) trendCtx = $trendChart.getContext('2d');
-    return trendCtx;
-  }
   function getDailyCtx() {
     if (!$dailyChart) return null;
     if (!dailyCtx) dailyCtx = $dailyChart.getContext('2d');
@@ -3756,101 +3715,6 @@
     return { W: cssW, H: cssH };
   }
 
-  function getTrendMonths(endY, endM, count) {
-    var list = [];
-    var y = endY, m = endM;
-    for (var i = 0; i < count; i++) {
-      list.unshift({ y: y, m: m, total: getMonthTotal(y, m) });
-      m -= 1;
-      if (m < 0) { m = 11; y -= 1; }
-    }
-    return list;
-  }
-
-  function renderTrendCompare(endY, endM, months) {
-    if (months.length < 2) {
-      $trendCompare.textContent = '';
-      return;
-    }
-    var cur = months[months.length - 1].total;
-    var prev = months[months.length - 2].total;
-    var now = new Date();
-    var isCurrent = endY === now.getFullYear() && endM === now.getMonth();
-    var label = isCurrent ? 'This month' : monthShort(new Date(endY, endM, 1));
-    if (cur === 0 && prev === 0) {
-      $trendCompare.textContent = 'No spending in recent months yet.';
-      return;
-    }
-    var diff = cur - prev;
-    var pct = prev > 0 ? Math.round((diff / prev) * 100) : (cur > 0 ? 100 : 0);
-    var arrow = diff > 0 ? '↑' : diff < 0 ? '↓' : '→';
-    var tone = diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat';
-    $trendCompare.innerHTML = '<span class="trend-pill ' + tone + '">' + arrow + ' ' + fmtMoneyDisplay(Math.abs(diff))
-      + (prev > 0 ? ' (' + (diff >= 0 ? '+' : '') + pct + '%)' : '')
-      + '</span> <span class="trend-words">' + label + ' vs last month</span>';
-  }
-
-  function drawTrendFrame(months, progress, endY, endM) {
-    var tctx = getTrendCtx();
-    if (!tctx || !$trendChart) return;
-    var dim = sizeChartCanvas($trendChart, tctx, 168);
-    var W = dim.W, H = dim.H;
-    tctx.clearRect(0, 0, W, H);
-    var hasData = months.some(function (mo) { return mo.total > 0; });
-    if (!hasData) {
-      tctx.fillStyle = cssVar('--text-dim', '#8b93a7');
-      tctx.font = '14px -apple-system, sans-serif';
-      tctx.textAlign = 'center';
-      tctx.textBaseline = 'middle';
-      tctx.fillText('Trend appears as you log more months', W / 2, H / 2);
-      return;
-    }
-    var padL = 8, padR = 8, padT = 12, padB = 28;
-    var chartW = W - padL - padR;
-    var chartH = H - padT - padB;
-    var max = Math.max.apply(null, months.map(function (mo) { return mo.total; })) || 1;
-    var barGap = 6;
-    var barW = (chartW - barGap * (months.length - 1)) / months.length;
-    var now = new Date();
-
-    months.forEach(function (mo, i) {
-      var x = padL + i * (barW + barGap);
-      var targetH = (mo.total / max) * chartH;
-      var h = Math.max(0, targetH * progress);
-      var y = padT + chartH - h;
-      var isSel = mo.y === endY && mo.m === endM;
-      var isNow = mo.y === now.getFullYear() && mo.m === now.getMonth();
-      tctx.fillStyle = cssVar('--card-2', '#1f232e');
-      roundRect(tctx, x, padT, barW, chartH, 4);
-      tctx.fill();
-      if (mo.total > 0 && h >= 1) {
-        var grad = tctx.createLinearGradient(0, y, 0, padT + chartH);
-        grad.addColorStop(0, isSel || isNow ? cssVar('--accent', '#4dabf7') : hexLighten(cssVar('--accent', '#4dabf7'), 0.15));
-        grad.addColorStop(1, isSel || isNow ? hexLighten(cssVar('--accent', '#4dabf7'), 0.15) : cssVar('--card-2', '#1f232e'));
-        tctx.fillStyle = grad;
-        roundRect(tctx, x, y, barW, h, 4);
-        tctx.fill();
-      }
-      if (isSel || isNow) {
-        tctx.strokeStyle = cssVar('--accent', '#4dabf7');
-        tctx.lineWidth = 2;
-        roundRect(tctx, x - 1, padT - 1, barW + 2, chartH + 2, 5);
-        tctx.stroke();
-      }
-      tctx.fillStyle = cssVar('--text-dim', '#8b93a7');
-      tctx.font = '600 10px -apple-system, sans-serif';
-      tctx.textAlign = 'center';
-      tctx.textBaseline = 'top';
-      tctx.fillText(monthShort(new Date(mo.y, mo.m, 1)), x + barW / 2, padT + chartH + 6);
-    });
-  }
-
-  function prepareTrendChart(endY, endM) {
-    var months = getTrendMonths(endY, endM, 12);
-    renderTrendCompare(endY, endM, months);
-    return months;
-  }
-
   function getDailyTotals(y, m) {
     var days = daysInMonth(y, m);
     var arr = [];
@@ -3858,7 +3722,7 @@
     entries.forEach(function (e) {
       var dt = new Date(e.ts);
       if (dt.getFullYear() === y && dt.getMonth() === m) {
-        arr[dt.getDate() - 1] += e.amount;
+        arr[dt.getDate() - 1] += entrySpendingAmount(e);
       }
     });
     return arr;
@@ -3867,26 +3731,16 @@
   function drawDailyFrame(daily, y, m, progress) {
     var dctx = getDailyCtx();
     if (!dctx || !$dailyChart) return;
+    var total = daily.reduce(function (s, v) { return s + v; }, 0);
+    $('dailyCard').hidden = total === 0;
+    if (total === 0) return;
     var dim = sizeChartCanvas($dailyChart, dctx, 200);
     var W = dim.W, H = dim.H;
     dctx.clearRect(0, 0, W, H);
-    var total = daily.reduce(function (s, v) { return s + v; }, 0);
-    $dailyMonthLabel.textContent = '· ' + monthShort(new Date(y, m, 1));
     var budget = getTotalBudgetLimit();
     var now = new Date();
     var isCurrentMonth = y === now.getFullYear() && m === now.getMonth();
     var dayOfMonth = isCurrentMonth ? now.getDate() : daysInMonth(y, m);
-
-    if (total === 0) {
-      dctx.fillStyle = cssVar('--text-dim', '#8b93a7');
-      dctx.font = '14px -apple-system, sans-serif';
-      dctx.textAlign = 'center';
-      dctx.textBaseline = 'middle';
-      dctx.fillText('No daily spending this month', W / 2, H / 2);
-      if ($dailySubtitle) $dailySubtitle.textContent = budget > 0 ? 'Monthly budget: $' + fmtMoney(budget) : 'Log expenses to see your daily rhythm.';
-      if ($dailyLegend) $dailyLegend.innerHTML = '';
-      return;
-    }
 
     var cum = [];
     var run = 0;
@@ -3897,12 +3751,9 @@
 
     if (isCurrentMonth && dayOfMonth > 0) {
       var pace = (total / dayOfMonth) * daysInMonth(y, m);
-      $dailySubtitle.textContent = 'On pace for ~$' + fmtMoney(pace) + ' by month end'
-        + (budget > 0 ? ' (budget $' + fmtMoney(budget) + ')' : '');
-    } else {
-      $dailySubtitle.textContent = 'Total $' + fmtMoney(total)
-        + (budget > 0 ? ' · budget $' + fmtMoney(budget) : '');
+      $dailySubtitle.textContent = 'On pace for ' + fmtMoneyDisplay(pace) + ' by month end';
     }
+    $dailySubtitle.hidden = !isCurrentMonth;
 
     var padR = 8, padT = 10, padB = 22;
     dctx.font = '10px -apple-system, sans-serif';
@@ -3992,130 +3843,6 @@
     return getDailyTotals(y, m);
   }
 
-  function topMerchantNote(monthEntries) {
-    var byNote = {};
-    monthEntries.forEach(function (e) {
-      var n = (e.note || '').trim();
-      if (!n) return;
-      if (!byNote[n]) byNote[n] = { sum: 0, count: 0 };
-      byNote[n].sum += e.amount;
-      byNote[n].count += 1;
-    });
-    var best = null;
-    Object.keys(byNote).forEach(function (k) {
-      var o = byNote[k];
-      if (!best || o.sum > best.sum) best = { note: k, sum: o.sum, count: o.count };
-    });
-    return best;
-  }
-
-  function renderInsights(y, m) {
-    if (!$insightsList) return;
-    var data = getSummaryData(y, m);
-    var now = new Date();
-    var isCurrent = y === now.getFullYear() && m === now.getMonth();
-    var prevM = m - 1, prevY = y;
-    if (prevM < 0) { prevM = 11; prevY -= 1; }
-    var prevTotal = getMonthTotal(prevY, prevM);
-    var items = [];
-
-    if (data.total === 0 && prevTotal === 0) {
-      $insightsList.innerHTML = '<div class="insight-chip"><p class="insight-kicker">Insight</p>'
-        + '<p class="insight-text">Log expenses to see personalized insights here.</p></div>';
-      return;
-    }
-
-    var topCat = null;
-    categories.forEach(function (c) {
-      var amt = data.byCat[c.id] || 0;
-      if (amt > 0 && (!topCat || amt > topCat.amt)) topCat = { c: c, amt: amt };
-    });
-    if (topCat) {
-      var share = Math.round((topCat.amt / data.total) * 100);
-      items.push({
-        kickerIcon: 'category',
-        cat: topCat.c,
-        title: 'Top category',
-        text: topCat.c.name + ' leads at $' + fmtMoney(topCat.amt) + ' (' + share + '% of the month).'
-      });
-    }
-
-    if (prevTotal > 0 || data.total > 0) {
-      var diff = data.total - prevTotal;
-      var dir = diff > 0 ? 'more' : diff < 0 ? 'less' : 'the same as';
-      var pctTxt = prevTotal > 0 ? ' (' + (diff >= 0 ? '+' : '') + Math.round((diff / prevTotal) * 100) + '%)' : '';
-      items.push({
-        kickerIcon: diff > 0 ? 'ui-trend-up' : diff < 0 ? 'ui-trend-down' : 'ui-trend-flat',
-        title: 'Vs last month',
-        text: diff === 0
-          ? 'Spending matches last month at $' + fmtMoney(data.total) + '.'
-          : 'You spent $' + fmtMoney(Math.abs(diff)) + ' ' + dir + ' than last month' + pctTxt + '.'
-      });
-    }
-
-    var merchant = topMerchantNote(data.entries);
-    if (merchant) {
-      items.push({
-        kickerIcon: 'ui-note',
-        title: 'Top note',
-        text: '"' + merchant.note + '" — $' + fmtMoney(merchant.sum)
-          + (merchant.count > 1 ? ' across ' + merchant.count + ' entries' : '') + '.'
-      });
-    }
-
-    if (isCurrent && data.total > 0) {
-      var dom = now.getDate();
-      var dim = daysInMonth(y, m);
-      if (dom > 0) {
-        var projected = (data.total / dom) * dim;
-        items.push({
-          kickerIcon: 'ui-insight',
-          title: 'Month-end forecast',
-          text: 'At today\'s pace you\'ll land around $' + fmtMoney(projected) + ' by the ' + monthShort(new Date(y, m, 1)) + ' close.'
-        });
-      }
-    } else if (!isCurrent && data.total > 0) {
-      items.push({
-        kickerIcon: 'ui-calendar',
-        title: 'Month closed',
-        text: 'You spent $' + fmtMoney(data.total) + ' across ' + data.entries.length + ' transaction'
-          + (data.entries.length === 1 ? '' : 's') + '.'
-      });
-    }
-
-    categories.forEach(function (c) {
-      var cur = data.byCat[c.id] || 0;
-      var prev = entries.filter(function (e) { return isSameMonth(e.ts, prevY, prevM) && e.categoryId === c.id; })
-        .reduce(function (s, e) { return s + e.amount; }, 0);
-      if (cur > 0 && prev > 0) {
-        var pctCh = Math.round(((cur - prev) / prev) * 100);
-        if (Math.abs(pctCh) >= 8) {
-          items.unshift({
-            kickerIcon: 'category',
-            cat: c,
-            title: 'Insight',
-            text: c.name + ' is ' + (pctCh > 0 ? 'up' : 'down') + ' ' + Math.abs(pctCh) + '% vs last month'
-          });
-        }
-      }
-    });
-
-    function insightKicker(it) {
-      var lead = '';
-      if (it.kickerIcon === 'category' && it.cat) lead = iconBadge(it.cat, 'xs');
-      else if (it.kickerIcon) lead = uiIcon(it.kickerIcon, 'xs');
-      return '<span class="insight-kicker-inner">' + lead + '<span>' + escHtml(it.title) + '</span></span>';
-    }
-
-    var html = '';
-    items.slice(0, 8).forEach(function (it) {
-      html += '<div class="insight-chip" role="listitem">'
-        + '<p class="insight-kicker">' + insightKicker(it) + '</p>'
-        + '<p class="insight-text">' + escHtml(it.text) + '</p></div>';
-    });
-    $insightsList.innerHTML = html;
-  }
-
   function renderHeroBudget(y, m, total) {
     if (!$heroBudgetWrap) return;
     var budget = getTotalBudgetLimit();
@@ -4133,13 +3860,13 @@
     var fillColor = pct >= 100 ? cssVar('--danger', '#FF5A5F') : pct >= 80 ? cssVar('--warn', '#F5A524') : cssVar('--accent', '#5B8CFF');
     $heroBudgetFill.style.width = pct + '%';
     $heroBudgetFill.style.background = fillColor;
-    if ($heroBudgetPct) {
-      $heroBudgetPct.textContent = pct + '%';
-      $heroBudgetPct.style.color = fillColor;
+    if ($heroBudgetMeta) {
+      $heroBudgetMeta.textContent = total > budget
+        ? fmtMoneyDisplay(total - budget) + ' over ' + fmtMoneyDisplay(budget)
+        : fmtMoneyDisplay(left) + ' left of ' + fmtMoneyDisplay(budget);
     }
-    var meta = fmtMoneyDisplay(left) + ' left of ' + fmtMoneyDisplay(budget);
-    if (isCurrent && daysLeft > 0) meta += ' · ' + daysLeft + ' days to go';
-    if ($heroBudgetMeta) $heroBudgetMeta.textContent = meta;
+    var daysEl = $('heroBudgetDays');
+    if (daysEl) daysEl.textContent = daysLeft > 0 ? daysLeft + (daysLeft === 1 ? ' day left' : ' days left') : '';
     if ($heroBudgetPace && isCurrent && dim > 0) {
       var expectedPct = Math.min(100, (now.getDate() / dim) * 100);
       $heroBudgetPace.hidden = false;
@@ -4189,57 +3916,25 @@
       selectedLegendCatId = null;
       lastSummaryYm = ymKey;
     }
-    if ($monthLbl) $monthLbl.textContent = '· ' + monthName(new Date(y, m, 1));
     updateMonthPillLabels();
     renderHeroBudget(y, m, data.total);
     updateHomeRecapTeaser();
     animateTotalDisplay(data.total);
     prepareDonutChart(data.byCat, data.total);
     renderLegendInteractive(data.byCat, data.total);
-    var trendMonths = prepareTrendChart(y, m);
     var dailyTotals = prepareDailyChart(y, m);
-    renderInsights(y, m);
     renderHomeForecastCard();
-    renderBudgets(data.byCat);
     if ($donutChart) {
       drawDonutFrame(data.byCat, data.total, 1, selectedLegendCatId);
       playHomeDonutIntro();
     }
-    if ($trendChart || $dailyChart) {
+    if ($dailyChart) {
       runChartAnim(750, function (p) {
-        drawTrendFrame(trendMonths, p, y, m);
         drawDailyFrame(dailyTotals, y, m, p);
       }, function () {
-        drawTrendFrame(trendMonths, 1, y, m);
         drawDailyFrame(dailyTotals, y, m, 1);
       });
     }
-  }
-
-  function renderBudgets(byCat) {
-    var active = categories.filter(function (c) { return budgets[c.id] && budgets[c.id] > 0; });
-    if (active.length === 0) {
-      $budgetList.innerHTML = '<div class="empty">No budgets set.<br>Tap Edit to add one.</div>';
-      return;
-    }
-    var html = '';
-    active.forEach(function (c) {
-      var spent = byCat[c.id] || 0;
-      var limit = budgets[c.id];
-      var pct = limit > 0 ? Math.min(100, (spent / limit) * 100) : 0;
-      var over = spent > limit;
-      var catColor = safeColor(c.color);
-      var barColor = over ? '#ff6b6b' : catColor;
-      html += '<div class="budget-row">'
-        + '<div class="budget-header">'
-        + '<span class="cat-name"><span class="dot" style="background:' + catColor + '"></span>' + escHtml(c.name) + '</span>'
-        + '<span class="amounts' + (over ? ' over' : '') + '">' + fmtMoneyDisplay(spent) + ' / ' + fmtMoneyDisplay(limit)
-        + (over ? ' ' + uiIcon('ui-alert', 'xs') : '') + '</span>'
-        + '</div>'
-        + '<div class="budget-bar-bg"><div class="budget-bar-fill' + (over ? ' over' : '') + '" style="width:' + pct + '%; background:' + barColor + ';"></div></div>'
-        + '</div>';
-    });
-    $budgetList.innerHTML = html;
   }
 
   function roundRect(ctx, x, y, w, h, r) {
@@ -4259,45 +3954,12 @@
     ctx.closePath();
   }
 
-  // ---------- Monthly / yearly summary ----------
-  function renderMonthlySummary() {
-    var val = $summaryMonth.value;
-    var y, m;
-    if (val) { var p = val.split('-'); y = parseInt(p[0], 10); m = parseInt(p[1], 10) - 1; }
-    else { var now = new Date(); y = now.getFullYear(); m = now.getMonth(); }
-    var data = getSummaryData(y, m);
-
-    // Daily average: for current month use days elapsed so far
-    var now = new Date();
-    var isCurrentMonth = (now.getFullYear() === y && now.getMonth() === m);
-    var denom;
-    if (isCurrentMonth) denom = Math.max(1, now.getDate());
-    else denom = daysInMonth(y, m);
-    var avgPerDay = denom > 0 ? data.total / denom : 0;
-
-    var largest = data.entries.length > 0 ? data.entries.reduce(function (mx, e) { return e.amount > mx.amount ? e : mx; }, data.entries[0]) : null;
-    var count = data.entries.length;
-    var html = '';
-    html += '<div class="summary-row"><span class="label">Transactions</span><span class="value">' + count + '</span></div>';
-    html += '<div class="summary-row"><span class="label">Total spent</span><span class="value">' + fmtMoneyDisplay(data.total) + '</span></div>';
-    html += '<div class="summary-row"><span class="label">Daily average' + (isCurrentMonth ? ' (so far)' : '') + '</span><span class="value">' + fmtMoneyDisplay(avgPerDay) + '</span></div>';
-    if (largest) {
-      var lcat = getCat(largest.categoryId);
-      html += '<div class="summary-row"><span class="label">Largest expense</span><span class="value summary-value-icon">'
-        + fmtMoneyDisplay(largest.amount) + ' ' + iconBadge(lcat, 'xs') + '</span></div>';
-    }
-    $monthlySummary.innerHTML = html;
-    $yearLabel.textContent = '· ' + y;
-    renderYearlySummary(y);
-  }
-
-  function renderYearlySummary(year) {
+  // ---------- Yearly summary (Reports) ----------
+  function renderYearlySummary() {
+    var year = parseInt($yearSelect.value, 10) || new Date().getFullYear();
     var months = [];
     for (var m = 0; m < 12; m++) {
-      var total = entries
-        .filter(function (e) { return isSameMonth(e.ts, year, m); })
-        .reduce(function (s, e) { return s + e.amount; }, 0);
-      months.push({ month: m, total: total });
+      months.push({ month: m, total: getMonthTotal(year, m) });
     }
     var yearTotal = months.reduce(function (s, mo) { return s + mo.total; }, 0);
     var maxMonth = Math.max.apply(null, months.map(function (mo) { return mo.total; })) || 1;
@@ -4872,16 +4534,6 @@
     canvas.toBlob(function (blob) { cb(blob); }, 'image/png');
   }
 
-  function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
-
   function shareWrapped() {
     if (!wrappedMonth || !wrappedPayload) return;
     if (wrappedPayload.empty) { toast('Nothing to share'); return; }
@@ -4916,7 +4568,7 @@
     if (recap.entryCount === 0) { $homeRecapCard.hidden = true; return; }
     $homeRecapCard.hidden = false;
     if ($homeRecapText) {
-      $homeRecapText.textContent = 'Spending Wrapped · ' + monthShort(new Date(py, pm, 1)) + ' — ' + fmtMoneyDisplay(recap.total);
+      $homeRecapText.textContent = 'Spending Wrapped for ' + new Date(py, pm, 1).toLocaleDateString(undefined, { month: 'long' });
     }
   }
 
@@ -4928,9 +4580,7 @@
       try {
         if (sessionStorage.getItem(SW_RELOAD_GUARD) === '1') return;
       } catch (e) {}
-      swReloading = true;
-      try { sessionStorage.setItem(SW_RELOAD_GUARD, '1'); } catch (e2) {}
-      window.location.reload();
+      reloadForUpdate();
     }
   }
 
@@ -5025,8 +4675,24 @@
   }
 
   // ---------- Report view ----------
+  // Money into bank accounts. Transfers and card refunds are not income.
+  function reportIncomeHTML(y, m) {
+    var list = entries.filter(function (e) {
+      return isDepositEntry(e) && !e.isTransfer && !e.excluded && !isCardAccount(e.accountId) && isSameMonth(e.ts, y, m);
+    }).sort(function (a, b) { return b.ts - a.ts; });
+    if (!list.length) return '';
+    var total = list.reduce(function (sum, e) { return sum + e.amount; }, 0);
+    return '<div class="report-section" id="reportIncome"><h3>Income</h3>'
+      + '<table class="report-table report-tx-table"><thead><tr><th>Date</th><th>Note</th><th>Amount</th></tr></thead><tbody>'
+      + list.map(renderReportTxRow).join('')
+      + '<tr><td colspan="2"><strong>Total</strong></td><td><strong>' + fmtMoneyDisplay(total) + '</strong></td></tr></tbody></table>'
+      + '<p class="hint">Not part of the spending total above.</p></div>';
+  }
+
   function renderReport() {
     wireReportBody();
+    buildYearSelect();
+    renderYearlySummary();
     var val = $reportMonth.value;
     var y, m;
     if (val) { var p = val.split('-'); y = parseInt(p[0], 10); m = parseInt(p[1], 10) - 1; }
@@ -5078,7 +4744,7 @@
       html += '</tbody></table></div>';
     }
 
-    var budgetRows = categories.filter(function (c) { return budgets[c.id] && budgets[c.id] > 0; });
+    var budgetRows = categories.filter(function (c) { return budgetFor(c.id) > 0; });
     if (budgetRows.length > 0) {
       html += '<div class="report-section">';
       html += '<h3>Budget status</h3>';
@@ -5114,6 +4780,7 @@
       html += '<div class="empty">No transactions this month.</div>';
     }
     html += '</div>';
+    html += reportIncomeHTML(y, m);
 
     html += '</div>';
     $reportBody.innerHTML = html;
@@ -5270,7 +4937,7 @@
         + iconBadge(c, 'sm')
         + '<span style="font-weight:600;">' + escHtml(c.name) + '</span>'
         + '<span class="cat-pill" style="color:' + safeColor(c.color) + '; border-color:' + safeColor(c.color) + '55;">'
-        + (budgets[c.id] ? fmtMoneyDisplay(budgets[c.id]) + '/mo' : 'No budget') + '</span>'
+        + (c.id === 'income' ? 'Not spending' : budgetFor(c.id) ? fmtMoneyDisplay(budgets[c.id]) + '/mo' : 'No budget') + '</span>'
         + '</div></div>'
         + '<div class="entry-right">'
         + '<button class="del-btn" style="color:var(--accent);" data-edit="' + escHtml(c.id) + '" type="button">✎</button>'
@@ -5306,21 +4973,31 @@
       confirmLabel: 'Delete',
       onConfirm: function () {
         hideDestructiveConfirm();
-        entries.forEach(function (e) { if (e.categoryId === id) e.categoryId = fallbackId; });
-        saveEntries();
+        var move = function (x) { return x.categoryId === id ? Object.assign({}, x, { categoryId: fallbackId }) : x; };
+        var prevEntries = entries;
+        var prevRecurring = recurringItems;
+        entries = entries.map(move);
+        recurringItems = recurringItems.map(move);
+        if (!saveEntries() || !saveRecurring()) {
+          entries = prevEntries;
+          recurringItems = prevRecurring;
+          saveEntries();
+          toast(saveFailedMessage(STORAGE_KEY));
+          return;
+        }
         categories = categories.filter(function (c) { return c.id !== id; });
         delete budgets[id];
         saveCategories(); saveBudgets();
-        recurringItems = recurringItems.filter(function (r) { return r.categoryId !== id; });
-        saveRecurring();
         renderAll(); rebuildFilterDropdowns();
         renderCategoryList(); renderBudgetSettings(); renderRecurringList();
         toast('Category deleted');
       }
     };
-    if (moveCount > 0) {
-      confirmOpts.hint = moveCount + ' expense' + (moveCount === 1 ? '' : 's') + ' will move to ' + fallback.name;
-    }
+    var recurringCount = recurringItems.filter(function (r) { return r.categoryId === id; }).length;
+    var moving = [];
+    if (moveCount) moving.push(moveCount + ' expense' + (moveCount === 1 ? '' : 's'));
+    if (recurringCount) moving.push(recurringCount + ' recurring item' + (recurringCount === 1 ? '' : 's'));
+    if (moving.length) confirmOpts.hint = moving.join(' and ') + ' will move to ' + fallback.name;
     openDestructiveConfirm(confirmOpts);
   }
 
@@ -5417,7 +5094,7 @@
 
   function renderBudgetSettings() {
     var html = '';
-    categories.forEach(function (c) {
+    budgetCategories().forEach(function (c) {
       html += budgetInputHTML(c.id, budgets[c.id], 'data-budget-cat');
     });
     $budgetSettings.innerHTML = html;
@@ -5428,7 +5105,6 @@
         if (isNaN(v) || v <= 0) delete budgets[catId];
         else budgets[catId] = Math.round(v * 100) / 100;
         saveBudgets();
-        renderBudgets(getSummaryData(new Date().getFullYear(), new Date().getMonth()).byCat);
         renderCategoryList();
       });
     });
@@ -5436,7 +5112,7 @@
 
   $('editBudgetsBtn').addEventListener('click', function () {
     var html = '';
-    categories.forEach(function (c) { html += budgetInputHTML(c.id, budgets[c.id], 'data-modal-budget'); });
+    budgetCategories().forEach(function (c) { html += budgetInputHTML(c.id, budgets[c.id], 'data-modal-budget'); });
     $budgetEditList.innerHTML = html;
     $budgetModal.classList.add('show');
   });
@@ -5571,7 +5247,8 @@
         amount: entry.amount,
         categoryId: entry.categoryId,
         note: entry.note,
-        dayOfMonth: new Date(ts).getDate()
+        dayOfMonth: new Date(ts).getDate(),
+        postedThrough: monthLabel(new Date().getFullYear() * 12 + new Date().getMonth() - 1)
       };
       entry.recurringId = rec.id;
     }
@@ -5696,7 +5373,9 @@
     if ($editRememberRow) $editRememberRow.hidden = false;
     updateEditTransferInfoText();
     if ($editSheetTitle) {
-      var titles = { expense: 'Edit expense', income: 'Edit income', transfer: 'Edit transfer', other: 'Edit transfer' };
+      var refund = isCardAccount($editAccount && $editAccount.value);
+      if (seg) seg.querySelector('[data-edit-type="income"]').textContent = refund ? 'Refund' : 'Income';
+      var titles = { expense: 'Edit expense', income: refund ? 'Edit refund' : 'Edit income', transfer: 'Edit transfer', other: 'Edit transfer' };
       $editSheetTitle.textContent = titles[editEntryTypeMode] || 'Edit expense';
     }
   }
@@ -5809,8 +5488,7 @@
       entry.isTransfer = false;
       delete entry.transferKind;
       entry.isDeposit = true;
-      var inc = incomeCategoryIdForDeposit(entry.note) || INCOME_CATEGORY_ID;
-      entry.categoryId = inc;
+      entry.categoryId = INCOME_CATEGORY_ID;
     } else if (mode === 'expense') {
       entry.isTransfer = false;
       delete entry.transferKind;
@@ -5844,7 +5522,8 @@
     entry = Object.assign({}, original);
     entry.amount = Math.round(v * 100) / 100;
     applyEditTypeToEntry(entry, editEntryTypeMode);
-    if (editEntryTypeMode === 'expense' || editEntryTypeMode === 'other') entry.categoryId = catId;
+    var isRefund = editEntryTypeMode === 'income' && isCardAccount($editAccount ? $editAccount.value : entry.accountId);
+    if (editEntryTypeMode === 'expense' || editEntryTypeMode === 'other' || isRefund) entry.categoryId = catId || original.categoryId;
     entry.note = $editNote.value.trim();
     entry.ts = fromDateInputValue($editDate.value, entry.ts);
     if ($editAccount) {
@@ -5953,10 +5632,6 @@
 
   // ---------- Receipt viewer / editor modal ----------
   var currentReceiptEntryId = null;
-  function openReceipt(entryId) {
-    // Open the full editor (which also shows the receipt)
-    openEntryEditor(entryId);
-  }
   $receiptModalClose.addEventListener('click', function () {
     $receiptModal.classList.remove('show');
     editingEntryId = null;
@@ -5987,6 +5662,7 @@
   if ($editAmount) $editAmount.addEventListener('input', updateEditTransferInfoText);
   var editTypeSeg = $('editTypeSeg');
   if (editTypeSeg) {
+    if ($editAccount) $editAccount.addEventListener('change', function () { setEditEntryTypeMode(editEntryTypeMode); });
     Array.prototype.forEach.call(editTypeSeg.querySelectorAll('.seg-btn'), function (btn) {
       btn.addEventListener('click', function () {
         setEditEntryTypeMode(btn.dataset.editType);
@@ -6041,10 +5717,9 @@
   function excelSerialToTs(serial) {
     var n = parseFloat(serial);
     if (isNaN(n)) return null;
-    var ms = (n - 25569) * 86400000;
-    var d = new Date(ms);
-    d.setHours(12, 0, 0, 0);
-    return d.getTime();
+    // The serial is a calendar day, so read its UTC parts and rebuild that day at local noon.
+    var d = new Date((n - 25569) * 86400000);
+    return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12).getTime();
   }
   function parseAmountCell(v) {
     if (v == null || v === '') return NaN;
@@ -6537,11 +6212,8 @@
           }
         }
         if (!cardPaymentRow) {
-        if (tnorm === 'return' || tnorm === 'refund') {
-          out.push({ status: 'credit', reason: 'Card refund/return (not spending)', note: note, amount: Math.abs(rawAmt), ts: ts });
-          continue;
-        }
-        if (!isNaN(rawAmt) && rawAmt > 0 && tnorm !== 'sale' && tnorm !== 'fee' && tnorm !== 'adjustment') {
+        if (tnorm === 'return' || tnorm === 'refund') rowIsDeposit = true;
+        else if (!isNaN(rawAmt) && rawAmt > 0 && tnorm !== 'sale' && tnorm !== 'fee' && tnorm !== 'adjustment') {
           out.push({ status: 'credit', reason: 'Credit/adjustment on card', note: note, amount: rawAmt, ts: ts });
           continue;
         }
@@ -6664,7 +6336,7 @@
       }
       contentCounts[contentKey] = existingN + 1;
 
-      var importReason = rowIsDeposit ? 'Deposit / paycheck' : '';
+      var importReason = !rowIsDeposit ? '' : layout === 'card' ? 'Card refund' : 'Deposit / paycheck';
       out.push({
         status: 'import', reason: importReason, note: note, amount: amount, ts: ts, categoryId: catId,
         importRowKey: rowKey, isTransfer: false, include: true,
@@ -6698,8 +6370,7 @@
       row.transferKind = null;
       row.isDeposit = true;
       row.status = 'import';
-      var inc = incomeCategoryIdForDeposit(row.note) || INCOME_CATEGORY_ID;
-      row.categoryId = inc;
+      if (row.layout !== 'card') row.categoryId = INCOME_CATEGORY_ID;
     } else if (mode === 'expense') {
       row.isTransfer = false;
       row.transferKind = null;
@@ -6833,8 +6504,9 @@
   }
 
   function importFilterCounts(rows) {
-    var c = { review: 0, transfers: 0, income: 0, all: 0 };
+    var c = { review: 0, transfers: 0, income: 0, all: 0, skipped: 0 };
     rows.forEach(function (r) {
+      if (importRowWasSkipped(r)) { c.skipped++; return; }
       if (importRowIsBankChange(r)) { c.all++; c.review++; return; }
       if (r.status !== 'import' && r.status !== 'transfer') return;
       c.all++;
@@ -6845,7 +6517,21 @@
     return c;
   }
 
+  function importRowWasSkipped(r) {
+    return r.status === 'pending' || r.status === 'credit' || r.status === 'unreadable';
+  }
+
+  // Read-only: what the file said and why it isn't imported.
+  function skippedRowHTML(r) {
+    var text = r.note || (r.raw || []).filter(Boolean).join(' \u00B7 ') || '(no description)';
+    return '<div class="import-row import-row--compact import-row--skipped"><div class="import-row-main">'
+      + '<span class="import-row-merchant">' + escHtml(text) + '</span>'
+      + '<span class="import-row-meta">' + escHtml(r.reason || 'Skipped') + '</span></div>'
+      + (r.amount > 0 ? '<span class="import-row-amt">' + fmtMoneyDisplay(r.amount) + '</span>' : '') + '</div>';
+  }
+
   function importRowPassesFilter(r) {
+    if (importReviewFilter === 'skipped') return importRowWasSkipped(r);
     if (importRowIsBankChange(r)) return importReviewFilter === 'review' || importReviewFilter === 'all';
     if (r.status !== 'import' && r.status !== 'transfer') return false;
     if (importReviewFilter === 'all') return true;
@@ -6876,7 +6562,7 @@
     var catId = row.categoryId;
     var html = '<div class="import-cat-chips" data-idx="' + idx + '">';
     var quick = categories.filter(function (c) { return c.id !== INCOME_CATEGORY_ID; }).slice(0, 5);
-    var allowIncome = !!row.isDeposit || catId === INCOME_CATEGORY_ID;
+    var allowIncome = (!!row.isDeposit && row.layout !== 'card') || catId === INCOME_CATEGORY_ID;
     var all = categories.filter(function (c) { return allowIncome || c.id !== INCOME_CATEGORY_ID; });
     var showAll = importCatShowAllIdx === idx;
     var shown = showAll ? all : quick;
@@ -6978,6 +6664,7 @@
       });
     }
 
+    var incomeLabel = pendingImport.layout === 'card' ? 'Refund' : 'Income';
     if ($importReviewToolbar) {
       var showIncomeChip = fCounts.income > 0;
       var tb = '<p class="import-file-meta">' + escHtml(String(pendingImport.rows.length)) + ' rows from '
@@ -6985,11 +6672,12 @@
       tb += '<div class="import-filter-chips" role="tablist">';
       tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'review' ? ' is-active' : '') + '" data-filter="review">Needs review <span class="import-filter-count">' + fCounts.review + '</span></button>';
       tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'transfers' ? ' is-active' : '') + '" data-filter="transfers">Transfers <span class="import-filter-count">' + fCounts.transfers + '</span></button>';
-      if (showIncomeChip) tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'income' ? ' is-active' : '') + '" data-filter="income">Income <span class="import-filter-count">' + fCounts.income + '</span></button>';
+      if (showIncomeChip) tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'income' ? ' is-active' : '') + '" data-filter="income">' + (incomeLabel === 'Refund' ? 'Refunds' : incomeLabel) + ' <span class="import-filter-count">' + fCounts.income + '</span></button>';
       tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'all' ? ' is-active' : '') + '" data-filter="all">All <span class="import-filter-count">' + fCounts.all + '</span></button>';
+      if (fCounts.skipped) tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'skipped' ? ' is-active' : '') + '" data-filter="skipped">Skipped <span class="import-filter-count">' + fCounts.skipped + '</span></button>';
       tb += '</div>';
       tb += '<p class="hint import-filter-hint">Needs review = rows that landed in Other.'
-        + (showIncomeChip ? '' : ' Income is hidden: this file has none.')
+        + (showIncomeChip || incomeLabel === 'Refund' ? '' : ' Income is hidden: this file has none.')
         + (counts.changed + counts.removed ? ' Bank changes apply only if you tap them.' : '') + '</p>';
       $importReviewToolbar.innerHTML = tb;
       $importReviewToolbar.hidden = false;
@@ -7009,6 +6697,7 @@
       // apply-to-similar prompt can still show. It drops out once collapsed.
       var keepOpen = i === importReviewExpandedIdx && (r.status === 'import' || r.status === 'transfer');
       if (!importRowPassesFilter(r) && !keepOpen) return;
+      if (importRowWasSkipped(r)) { listHtml += skippedRowHTML(r); return; }
       if (importRowIsBankChange(r)) { listHtml += bankChangeRowHTML(r, i); return; }
       var d = r.ts ? new Date(r.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '\u2014';
       var cat = getCat(r.categoryId || 'other');
@@ -7018,15 +6707,15 @@
       listHtml += '<button type="button" class="import-row-hit" data-expand="' + i + '">';
       listHtml += '<span class="import-row-icon">' + iconBadge(cat, 'sm') + '</span>';
       listHtml += '<span class="import-row-main"><span class="import-row-merchant">' + escHtml(r.note || '(no description)') + '</span>';
-      listHtml += '<span class="import-row-meta">' + escHtml(d) + ' \u00B7 ' + escHtml(cat.name) + '</span></span>';
-      listHtml += '<span class="import-row-amt">' + fmtMoneyDisplay(r.amount) + '</span>';
+      listHtml += '<span class="import-row-meta">' + escHtml(d) + ' \u00B7 ' + escHtml(cat.name) + (r.isDeposit && !r.isTransfer ? ' \u00B7 ' + incomeLabel : '') + '</span></span>';
+      listHtml += '<span class="import-row-amt">' + (r.isDeposit && !r.isTransfer ? '+' : '') + fmtMoneyDisplay(r.amount) + '</span>';
       listHtml += '<span class="import-row-chevron" aria-hidden="true">' + (expanded ? '\u2304' : '\u203A') + '</span></button>';
       if (expanded) {
         listHtml += '<div class="import-row-expanded">';
         listHtml += importCategoryChipHTML(r, i);
         listHtml += '<div class="seg-control import-xfer-seg import-xfer-seg--4" role="group" aria-label="Row type" data-idx="' + i + '">';
         listHtml += '<button type="button" class="seg-btn' + (rowMode === 'expense' ? ' is-active' : '') + '" data-mode="expense">Expense</button>';
-        listHtml += '<button type="button" class="seg-btn' + (rowMode === 'income' ? ' is-active' : '') + '" data-mode="income">Income</button>';
+        listHtml += '<button type="button" class="seg-btn' + (rowMode === 'income' ? ' is-active' : '') + '" data-mode="income">' + incomeLabel + '</button>';
         listHtml += '<button type="button" class="seg-btn' + (rowMode === 'paired' ? ' is-active' : '') + '" data-mode="paired">Transfer</button>';
         listHtml += '<button type="button" class="seg-btn' + (rowMode === 'other' ? ' is-active' : '') + '" data-mode="other">Other</button>';
         listHtml += '</div></div>';
@@ -7165,7 +6854,7 @@
     if (r.transferKind) entry.transferKind = r.transferKind;
     if (r.isDeposit) {
       entry.isDeposit = true;
-      var inc = incomeCategoryIdForDeposit(r.note);
+      var inc = r.layout === 'card' ? null : incomeCategoryIdForDeposit(r.note);
       if (inc) entry.categoryId = inc;
     }
     if (r.bankText) entry.bankText = r.bankText;
@@ -7560,6 +7249,7 @@
       transferPairs: transferPairs,
       overrides: forecastOverrides,
       countedOneOffs: forecastCountedOneOffsList(),
+      cardStatement: getCardStatementInput(),
       cushion: getForecastCushion(),
       chartDays: forecastChartDays,
       maxLookaheadDays: 365,
@@ -9198,6 +8888,11 @@
       }
     }
     body.innerHTML = html;
+    var showName = function (a) { $('chaseCardSheetTitle').textContent = a.name; };
+    showName(chase);
+    var nameHost = document.createElement('div');
+    body.appendChild(nameHost);
+    mountAccountNameField(nameHost, chase, showName);
     var setBtn = document.getElementById('chaseCardSetBalanceBtn');
     if (setBtn) setBtn.addEventListener('click', function () {
       closeChaseCardSheet();
@@ -9496,12 +9191,13 @@
         return;
       }
       card.hidden = false;
+      $('homeForecastKicker').hidden = !!(result.neverRunsOut || result.alreadyBelowZero);
       var dateEl = $('homeForecastDate');
       var daysEl = $('homeForecastDays');
       var balEl = $('homeForecastBalanceVal');
-      if (result.neverRunsOut) {
+      if (result.neverRunsOut || result.alreadyBelowZero) {
         if (dateEl) {
-          dateEl.textContent = 'Stays positive for a year+';
+          dateEl.textContent = result.alreadyBelowZero ? 'Already below zero' : 'Money lasts over a year';
           dateEl.classList.add('is-long');
         }
         if (daysEl) daysEl.textContent = '';
@@ -9705,6 +9401,14 @@
           + ' Stays positive \u00B7 lowest <strong>' + fmtForecastWhole(headline.lowestInWindow.balance) + '</strong> on '
           + formatForecastWeekdayDate(headline.lowestInWindow.ts);
       }
+    } else if (result.alreadyBelowZero) {
+      if (prefixEl) prefixEl.textContent = 'Checking balance';
+      if (lastsEl) {
+        lastsEl.textContent = 'Already below zero';
+        lastsEl.classList.add('is-long');
+        lastsEl.classList.remove('is-all-days');
+      }
+      if (daysEl) daysEl.textContent = '';
     } else if (result.neverRunsOut) {
       if (prefixEl) prefixEl.textContent = 'Money lasts until';
       if (lastsEl) {
@@ -9732,6 +9436,7 @@
 
   function forecastChartSubtitle(sim, cushion) {
     if (!sim || !sim.ok) return '';
+    if (sim.alreadyBelowZero) return 'Below $0 today';
     var belowZero = null;
     (sim.upcoming || []).some(function (u) {
       if (u.balanceAfter < 0) { belowZero = u; return true; }
@@ -10451,10 +10156,11 @@
     resetBalanceSheetViewportPadding();
     bindBalanceSheetViewport();
     var sheet = $('balanceSheet');
-    var acctRow = $('balanceSheetAccount');
-    if (acctRow) {
-      acctRow.innerHTML = accountMiniIconHTML(acct) + '<div><div class="settings-account-name">' + escHtml(acct.name) + '</div><div class="settings-account-sub">Bank account</div></div>';
-    }
+    var showName = function (a) {
+      $('balanceSheetAccount').innerHTML = accountMiniIconHTML(a) + '<div><div class="settings-account-name">' + escHtml(a.name) + '</div><div class="settings-account-sub">Bank account</div></div>';
+    };
+    showName(acct);
+    mountAccountNameField($('balanceSheetName'), acct, showName);
     var inp = $('balanceAmountInput');
     if (inp) inp.value = typeof acct.currentBalance === 'number' ? fmtMoneyDisplay(acct.currentBalance) : '';
     var asOf = normalizeBalanceAsOfDate(acct.balanceAsOf || localDateStamp());
@@ -10514,6 +10220,32 @@
     toast('Balance saved');
   }
 
+  // Only the name changes. Forecasts, pairs and entries all use the account's id.
+  function renameAccount(id, value) {
+    var acct = getAccount(id);
+    var name = String(value || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    if (!acct || name === acct.name) return true;
+    if (!name) { toast('Enter a name'); return false; }
+    if (!commitAccount(acct, Object.assign({}, acct, { name: name }))) {
+      toast(saveFailedMessage(ACCOUNTS_KEY));
+      return false;
+    }
+    renderAll();
+    toast('Renamed to ' + name);
+    return true;
+  }
+
+  function mountAccountNameField(host, acct, onRenamed) {
+    host.innerHTML = '<label class="account-name-field"><span>Account name</span>'
+      + '<input type="text" maxlength="30" autocomplete="off" enterkeyhint="done" value="' + escHtml(acct.name) + '"></label>';
+    var input = host.querySelector('input');
+    input.addEventListener('change', function () {
+      if (renameAccount(acct.id, input.value)) onRenamed(getAccount(acct.id));
+      input.value = getAccount(acct.id).name;
+    });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') input.blur(); });
+  }
+
   function renderSettingsAccounts() {
     var el = $('settingsAccountsList');
     if (!el) return;
@@ -10535,8 +10267,8 @@
         if (checking) sub += ' · paid from ' + checking.name;
         var owed = chaseSnap && chaseSnap.ok ? chaseSnap.owed : null;
         var owedLabel = owed != null
-          ? ('Chase card, balance owed ' + formatCardOwedLabel(owed) + ' as of today')
-          : 'Chase card';
+          ? (a.name + ', balance owed ' + formatCardOwedLabel(owed) + ' as of today')
+          : a.name;
         html += '<button type="button" class="settings-account-row settings-account-row-btn" data-open-chase-card aria-label="' + escHtml(owedLabel) + '">';
         html += '<div class="settings-account-main">' + accountMiniIconHTML(a) + '<div><div class="settings-account-name">' + escHtml(a.name) + '</div>';
         html += '<div class="settings-account-sub">' + escHtml(sub) + '</div></div></div>';
@@ -10679,7 +10411,7 @@
       if (tabSummary) tabSummary.hidden = false;
     }
     if (tab === 'summary') {
-      renderTotals(); renderMonthlySummary(); renderRecent(); renderBackupReminder();
+      renderTotals(); renderRecent(); renderBackupReminder();
       renderHomeForecastCard();
       requestAnimationFrame(layoutDonutCenter);
     }
@@ -10727,7 +10459,7 @@
     else { var n = new Date(); y = n.getFullYear(); m = n.getMonth(); }
     openWrappedModal(y, m);
   });
-  if ($homeRecapBtn) $homeRecapBtn.addEventListener('click', function () {
+  if ($homeRecapCard) $homeRecapCard.addEventListener('click', function () {
     var now = new Date();
     var pm = now.getMonth() - 1, py = now.getFullYear();
     if (pm < 0) { pm = 11; py -= 1; }
@@ -10953,7 +10685,7 @@
   $filterType.addEventListener('change', renderEntries);
   $filterSort.addEventListener('change', renderEntries);
 
-  $summaryMonth.addEventListener('change', function () { renderTotals(); renderMonthlySummary(); });
+  $summaryMonth.addEventListener('change', renderTotals);
   $reportMonth.addEventListener('change', renderReport);
   (function () {
     var backdrop = $('reportMonthBackdrop');
@@ -10968,7 +10700,7 @@
   $reportExportPdfBtn.addEventListener('click', function () { window.print(); });
 
   $yearSelect.addEventListener('change', function () {
-    renderYearlySummary(parseInt($yearSelect.value, 10));
+    renderYearlySummary();
   });
 
   // Close modals on backdrop tap
@@ -11103,10 +10835,9 @@
     renderRecent();
     renderEntries();
     renderTotals();
-    renderMonthlySummary();
     renderBackupReminder();
     if (currentTab === 'report') renderReport();
-    if (currentTab === 'settings') buildYearSelect();
+    if (currentTab === 'settings') { buildYearSelect(); renderSettingsAccounts(); }
   }
 
   function refreshCategorySurfacesAfterIcons() {
@@ -11125,6 +10856,7 @@
 
   // ---------- Service worker ----------
   var swReloading = false;
+  var swReloadTimer = null;
   var SW_RELOAD_GUARD = 'expenseLogger.swReloadGuard';
 
   function postSkipWaiting(worker) {
@@ -11148,6 +10880,26 @@
   }
   window.__elFlushPendingSwReload = flushPendingSwReload;
 
+  function hasUnsavedWork() {
+    var el = document.activeElement;
+    return !!pendingImport || !!document.querySelector('.modal-overlay.show')
+      || $undoToast.classList.contains('show')
+      || !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  }
+
+  // Loads the new version, but not on top of something half-typed or an open import review.
+  function reloadForUpdate() {
+    if (swReloading) return;
+    if (hasUnsavedWork()) {
+      clearTimeout(swReloadTimer);
+      swReloadTimer = setTimeout(reloadForUpdate, 1000);
+      return;
+    }
+    swReloading = true;
+    try { sessionStorage.setItem(SW_RELOAD_GUARD, '1'); } catch (e) {}
+    window.location.reload();
+  }
+
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
 
@@ -11163,9 +10915,7 @@
           return;
         }
       } catch (e) {}
-      swReloading = true;
-      try { sessionStorage.setItem(SW_RELOAD_GUARD, '1'); } catch (e2) {}
-      window.location.reload();
+      reloadForUpdate();
     });
 
     navigator.serviceWorker.register('sw.js').then(function (reg) {
@@ -11367,6 +11117,7 @@
     DEFAULT_ACCOUNT_CHECKING: DEFAULT_ACCOUNT_CHECKING,
     DEFAULT_ACCOUNT_CHASE: DEFAULT_ACCOUNT_CHASE,
     parseMoneyInput: parseMoneyInput,
+    excelSerialToTs: excelSerialToTs,
     normalizeBalanceAsOfDate: normalizeBalanceAsOfDate,
     openBalanceSheet: openBalanceSheet,
     saveBalanceSheet: saveBalanceSheet,

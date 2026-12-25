@@ -5,8 +5,8 @@
    link.html (Plaid Link + OAuth redirect, Safari only) is never precached or intercepted:
    it needs the network anyway, and a cached copy must never answer an OAuth redirect.
 */
-const CACHE_VERSION = 'expense-logger-v2.7.1';
-const ASSET_V = '2.7.1';
+const CACHE_VERSION = 'expense-logger-v2.12.0';
+const ASSET_V = '2.12.0';
 const SHELL_URLS = [
   './',
   './index.html',
@@ -66,10 +66,11 @@ function precacheShell() {
       const iconUrls = Array.isArray(iconIds)
         ? iconIds.map((id) => './icons/' + id + '.svg')
         : [];
-      const urls = SHELL_URLS.concat(iconUrls);
-      return caches.open(CACHE_VERSION).then((cache) =>
-        Promise.all(urls.map((url) => precacheUrl(cache, url)))
-      );
+      // One missing icon must not block an update. A missing app file must.
+      return caches.open(CACHE_VERSION).then((cache) => Promise.all(
+        SHELL_URLS.map((url) => precacheUrl(cache, url))
+          .concat(iconUrls.map((url) => precacheUrl(cache, url).catch(() => {})))
+      ));
     });
 }
 
@@ -80,7 +81,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(
-      keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))
+      // Other apps on this origin (nixcapital.github.io) have their own caches: leave them.
+      keys.filter((k) => k.startsWith('expense-logger-') && k !== CACHE_VERSION).map((k) => caches.delete(k))
     )).then(() => self.clients.claim()).then(() =>
       self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
         clients.forEach((client) => {
@@ -113,8 +115,14 @@ function networkFirstShell(request) {
     if (res.ok) {
       const copy = res.clone();
       putInCache(request, copy);
+      return res;
     }
-    return res;
+    // An error page (for example while GitHub Pages is down) must not replace a working app.
+    const path = new URL(request.url).pathname;
+    const isDoc = path.endsWith('/') || path.endsWith('/index.html');
+    return caches.open(CACHE_VERSION)
+      .then((cache) => cache.match(isDoc ? './index.html' : request))
+      .then((cached) => cached || res);
   }).catch(() =>
     caches.open(CACHE_VERSION).then((cache) => shellOfflineFallback(request, cache))
   );

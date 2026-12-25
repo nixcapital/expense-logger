@@ -1,6 +1,45 @@
 # Expense Logger long-horizon plan
 
-Status: planning only. Current shipping version on `main` is **1.9.1** (merge of PR #28, `a52bdc8`). There is no root README, no `AGENTS.md` / `CLAUDE.md` / `.cursor` rules file, and no open GitHub issues or pull requests. The only product notes in the repo are `DEEPSEEK-NOTES.md` (original brief and v1.0.x QA) and `icons/README.md`.
+## Status, December 2026
+
+This queue was written at 1.9.1. Bank sync (2.x, #46) and the household copy (#66) took over after 1.9.9, and the leftover steps were picked up again in #93 and #100. The tables below are current. Everything after them is the original plan, kept for the detail in each step: its version numbers, line numbers and "what is already built" section are out of date, and the working rules are now in `AGENTS.md`.
+
+### Done
+
+| Step | Where it landed |
+| --- | --- |
+| 1.9.2 to 1.9.9 | 1.9.2 to 1.9.9 (some steps were renumbered) |
+| 1.9.11 Import categories without `prompt()` | 2.6.5 (#94) |
+| 1.13.1 and 1.14.3 In-app confirms, with the count that moves | 2.6.6 (#95) |
+
+### In open pull requests or task issues
+
+| Step | Issue |
+| --- | --- |
+| 1.11.0 Rename an account | #131 |
+| 1.12.0 Edit or pause a recurring item, and 1.12.2 its account | #96 |
+| 1.12.3 Activity search | #129 |
+| 1.13.0 Budgets ignore Income | #128 |
+| 1.13.3 Pinch zoom | #130 |
+| 1.13.4 One `roundRect` | #119 |
+
+Bug fixes from the December review are tracked in #100, not here.
+
+### Not started
+
+| Step | Note |
+| --- | --- |
+| 1.9.10 Card refunds lower what you owe | CSV import only. Check it against bank sync first |
+| 1.10.0 to 1.10.2 Receipts in the backup file | The largest gap: the normal backup leaves receipt photos out. JSON export has them |
+| 1.11.1 to 1.11.4 More than one credit card or bank account | Only worth doing if a second card or bank is added |
+| 1.12.1 No double count of a recurring item and a detected bill | Partly covered in 1.9.6. Check what is left |
+| 1.13.2 Income group in Reports | |
+| 1.14.0 Install survives a missing icon | |
+| 1.14.1 List skipped import rows | The review shows counts only |
+| 1.14.2 Warn before a large import fills storage | A failed save already rolls back |
+| Phase 8 | Suggestions. Need a yes from Tri |
+
+---
 
 This plan is a queue of small, independently reviewable releases for a cheaper coding model. A human merges them in order. Do not start a later step until the previous version is on `main`.
 
