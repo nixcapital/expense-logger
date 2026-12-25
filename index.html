@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.13.1">
-<link rel="stylesheet" href="icon-animations.css?v=2.13.1">
+<link rel="stylesheet" href="styles.css?v=2.13.2">
+<link rel="stylesheet" href="icon-animations.css?v=2.13.2">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -383,7 +383,7 @@
       <input type="file" id="importFileInput" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
       <label class="settings-row check-settings">
         <span>Count card bill payments as spending</span>
-        <input type="checkbox" id="countCardPayments">
+        <input type="checkbox" id="countCardPayments" class="ios-switch">
       </label>
     </div>
   </div>
@@ -516,8 +516,8 @@
       <h3>New expense</h3>
       <span class="sheet-header-spacer"></span>
     </div>
-    <div class="add-amount-display">
-      <span class="add-amount-prefix">$</span>
+    <div class="add-amount-display" id="addAmountDisplay">
+      <span class="add-amount-prefix" aria-hidden="true">$</span>
       <input type="number" id="amount" inputmode="decimal" step="0.01" min="0" placeholder="0.00" autocomplete="off" aria-label="Amount">
     </div>
     <div class="cats add-cats" id="cats"></div>
@@ -676,19 +676,21 @@
         <span class="hint-info-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.25" stroke="currentColor"/><path d="M8 7v4M8 5.2h.01" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg></span>
         <span id="editTransferInfoText"></span>
       </div>
-      <label class="edit-remember-row" id="editRememberRow" hidden>
-        <span class="edit-remember-copy">
-          <span class="edit-remember-title">Remember for future imports</span>
-          <span class="edit-remember-sub" id="editRememberSub"></span>
-        </span>
-        <input type="checkbox" id="editRememberImports" class="toggle-switch-input">
-      </label>
     </div>
     <div class="field">
       <label id="editCategoryLabel">Category</label>
       <div class="cats edit-cats" id="editCategoryGrid" role="radiogroup" aria-labelledby="editCategoryLabel"></div>
       <p class="hint edit-category-meta" id="editCategoryMeta" hidden></p>
       <select id="editCategory" class="visually-hidden-input" tabindex="-1" aria-hidden="true"></select>
+    </div>
+    <div class="field edit-remember-field">
+      <label class="edit-remember-row" id="editRememberRow" hidden>
+        <span class="edit-remember-copy">
+          <span class="edit-remember-title">Remember for future imports</span>
+          <span class="edit-remember-sub" id="editRememberSub"></span>
+        </span>
+        <input type="checkbox" id="editRememberImports" class="ios-switch">
+      </label>
     </div>
     <div class="field">
       <label for="editDate">Date</label>
@@ -973,9 +975,8 @@
   <div class="modal sheet-modal">
     <div class="sheet-grabber" aria-hidden="true"></div>
     <div class="sheet-header">
-      <button class="btn-secondary sheet-cancel" id="activityFilterDoneBtn" type="button">Done</button>
       <h3>Filters</h3>
-      <span class="sheet-header-spacer"></span>
+      <button class="link-btn sheet-header-trailing" id="activityFilterDoneBtn" type="button">Done</button>
     </div>
     <div class="activity-filter-sheet">
       <label class="field-label" for="filterCategory">Category</label>
@@ -1088,12 +1089,12 @@
     </div>
   </div>
 </div>
-<script src="icon-system.js?v=2.13.1"></script>
-<script src="forecast.js?v=2.13.1"></script>
-<script src="wrapped.js?v=2.13.1"></script>
-<script src="brief.js?v=2.13.1"></script>
-<script src="household-crypto.js?v=2.13.1"></script>
-<script src="app.js?v=2.13.1"></script>
+<script src="icon-system.js?v=2.13.2"></script>
+<script src="forecast.js?v=2.13.2"></script>
+<script src="wrapped.js?v=2.13.2"></script>
+<script src="brief.js?v=2.13.2"></script>
+<script src="household-crypto.js?v=2.13.2"></script>
+<script src="app.js?v=2.13.2"></script>
 <script>
 (function () {
   'use strict';

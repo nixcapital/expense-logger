@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.13.1';
+  var APP_VERSION = '2.13.2';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -2062,6 +2062,9 @@
     var v = parseFloat($amount.value);
     var hasAmount = !isNaN(v) && v > 0;
     var hasCat = selectedCat !== null;
+    // Only as wide as what is typed, so the $ stays next to the number.
+    var shown = $amount.value || '0.00';
+    $amount.style.width = Math.min(10, shown.length + 0.3 - (shown.indexOf('.') === -1 ? 0 : 0.5)) + 'ch';
     var ok = hasAmount && hasCat;
     $saveBtn.disabled = !ok;
     if ($saveHint) {
@@ -2901,7 +2904,7 @@
     if (!$addAccountPreview) return;
     if (!selectedAddAccountId) {
       $addAccountPreview.textContent = 'None';
-      if ($addAccountRowIcon) $addAccountRowIcon.innerHTML = '';
+      if ($addAccountRowIcon) $addAccountRowIcon.innerHTML = accountIconSvg('bank');
       return;
     }
     var acct = getAccount(selectedAddAccountId);
@@ -5137,11 +5140,11 @@
   // ---------- Budgets ----------
   function budgetInputHTML(catId, value, attr) {
     return '<div class="field budget-settings-field">'
-      + '<label style="display:flex; align-items:center; gap:6px; text-transform:none; letter-spacing:0; font-size:14px; color:var(--text);">'
-      + iconBadge(getCat(catId), 'xs') + ' ' + escHtml(getCat(catId).name) + '</label>'
+      + '<label class="budget-row-label" for="' + attr + '-' + escHtml(catId) + '">'
+      + iconBadge(getCat(catId), 'sm') + '<span>' + escHtml(getCat(catId).name) + '</span></label>'
       + '<div class="amount-wrap"><span class="dollar">$</span>'
       + '<input type="number" inputmode="decimal" step="0.01" min="0" placeholder="No budget" '
-      + attr + '="' + catId + '" value="' + (value || '') + '"></div></div>';
+      + 'id="' + attr + '-' + escHtml(catId) + '" ' + attr + '="' + escHtml(catId) + '" value="' + (value || '') + '"></div></div>';
   }
 
   function renderBudgetSettings() {
@@ -5424,6 +5427,7 @@
     if ($editTransferInfo) $editTransferInfo.hidden = !showXferInfo;
     if ($editRememberRow) $editRememberRow.hidden = false;
     updateEditTransferInfoText();
+    updateEditRememberSub();
     if ($editSheetTitle) {
       var refund = isCardAccount($editAccount && $editAccount.value);
       if (seg) seg.querySelector('[data-edit-type="income"]').textContent = refund ? 'Refund' : 'Income';
@@ -5440,6 +5444,13 @@
     var amtTxt = !isNaN(amt) && amt > 0 ? fmtMoneyDisplay(amt) : 'this amount';
     $editTransferInfoText.textContent = 'Money moving between your own accounts. It won\u2019t count as spending in Home, Reports or Wrapped. '
       + acctName + ' still goes down ' + amtTxt + '.';
+  }
+
+  function updateEditRememberSub() {
+    if (!$editRememberSub) return;
+    var name = String(($editNote && $editNote.value) || editEntrySnapshot && editEntrySnapshot.bankText || '').trim() || 'this merchant';
+    $editRememberSub.textContent = '\u201c' + name.slice(0, 42) + '\u201d imports as '
+      + (editEntryTypeMode === 'transfer' || editEntryTypeMode === 'other' ? 'Transfer' : getCat(editSelectedCatId).name);
   }
 
   function buildEditCategoryGrid(selectedId) {
@@ -5465,6 +5476,7 @@
           el.classList.toggle('selected', on);
           el.setAttribute('aria-checked', on ? 'true' : 'false');
         });
+        updateEditRememberSub();
       });
       $editCategoryGrid.appendChild(btn);
     });
@@ -5489,7 +5501,8 @@
       categoryId: entry.categoryId,
       isTransfer: !!entry.isTransfer,
       transferKind: entry.transferKind || null,
-      isDeposit: !!entry.isDeposit
+      isDeposit: !!entry.isDeposit,
+      bankText: entry.bankText || ''
     };
 
     $editAmount.value = (Math.round(entry.amount * 100) / 100).toString();
@@ -5499,19 +5512,9 @@
     rebuildEditAccountSelect(entry.accountId || '');
     setEditEntryTypeMode(entryEditXferMode(entry));
     if ($editCategoryMeta) {
-      var bankTxt = entry.bankText || entry.note || '';
-      var wasCat = getCat(editEntrySnapshot.categoryId).name;
-      if (bankTxt) {
-        $editCategoryMeta.textContent = 'Was ' + wasCat + ' \u00B7 bank text \u201c' + bankTxt + '\u201d';
-        $editCategoryMeta.hidden = false;
-      } else {
-        $editCategoryMeta.hidden = true;
-      }
-    }
-    if ($editRememberSub) {
-      var pat = merchantMatchKey(entry.note || entry.bankText);
-      $editRememberSub.textContent = '\u201c' + (entry.note || pat || 'this merchant').slice(0, 42) + '\u201d imports as '
-        + (editEntryTypeMode === 'transfer' || editEntryTypeMode === 'other' ? 'Transfer' : getCat(entry.categoryId).name);
+      var bankTxt = String(entry.bankText || '').trim();
+      $editCategoryMeta.hidden = !bankTxt || bankTxt === String(entry.note || '').trim();
+      $editCategoryMeta.textContent = 'On your statement: ' + bankTxt;
     }
     if ($editRememberImports) $editRememberImports.checked = false;
 
@@ -10800,6 +10803,7 @@
 
   // ---------- Event wiring ----------
   $amount.addEventListener('input', updateSaveState);
+  $('addAmountDisplay').addEventListener('click', function (ev) { if (ev.target !== $amount) $amount.focus(); });
   $saveBtn.addEventListener('click', addEntry);
   $('addCategoryBtn').addEventListener('click', function () { openCategoryModal(null); });
 
