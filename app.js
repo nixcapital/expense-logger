@@ -54,7 +54,7 @@
   var FORECAST_OVERRIDES_KEY = 'expenseLogger.forecastOverrides.v1';
   var FORECAST_ONEOFFS_KEY = 'expenseLogger.forecastCountedOneOffs.v1';
   // Device token for the bank sync Worker. Device-only: never in a backup or export, and a
-  // restore or undo leaves it in place (pair again only after Clear All Data or Disconnect).
+  // restore or undo leaves it in place (pair again only after Disconnect; Clear All Data keeps it too).
   var SYNC_KEY = 'expenseLogger.sync.v1';
   var SYNC_CUTOVER_KEY = 'expenseLogger.syncCutover.v1'; // { accountId: 'YYYY-MM-DD' }; bank rows before it are dropped
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
@@ -8635,10 +8635,11 @@
         var cut = JSON.parse(snap[SYNC_CUTOVER_KEY] || '{}');
         if (cut && typeof cut === 'object' && Object.keys(cut).length) return true;
       }
-      var fo = JSON.parse(snap[FORECAST_OVERRIDES_KEY] || '[]');
-      if (Array.isArray(fo) && fo.length) return true;
-      var oneoffs = JSON.parse(snap[FORECAST_ONEOFFS_KEY] || '[]');
-      if (Array.isArray(oneoffs) && oneoffs.length) return true;
+      // Both are objects keyed by event, not lists.
+      var fo = JSON.parse(snap[FORECAST_OVERRIDES_KEY] || '{}');
+      if (fo && Object.keys(fo).length) return true;
+      var oneoffs = JSON.parse(snap[FORECAST_ONEOFFS_KEY] || '{}');
+      if (oneoffs && Object.keys(oneoffs).length) return true;
       var tpats = JSON.parse(snap[TRANSFER_PATTERNS_KEY] || '[]');
       if (Array.isArray(tpats) && tpats.length) return true;
       var rec = JSON.parse(snap[RECURRING_KEY] || '[]');
@@ -8950,6 +8951,7 @@
   }
 
   function commitClearAllData() {
+    hideUndo(); // an old Undo must not bring back part of what is being cleared
     entries = []; budgets = {}; recurringItems = [];
     categories = DEFAULT_CATEGORIES.slice();
     selectedCat = null;
@@ -8960,7 +8962,14 @@
       localStorage.removeItem(RECURRING_KEY);
       localStorage.removeItem(IMPORT_RULES_KEY);
       localStorage.removeItem(IMPORT_SETTINGS_KEY);
+      localStorage.removeItem(TRANSFER_PAIRS_KEY);
+      localStorage.removeItem(TRANSFER_UNLINK_KEY);
     } catch (e) {}
+    transferPairs = [];
+    transferUnlinkKeys = [];
+    storageGuard.entries = false; // any unreadable data is gone now, so saving works again
+    storageGuard.categories = false;
+    markHouseholdDirty();
     importRules = [];
     importSettings = { countCardPayments: false };
     idbClear().catch(function () {});
