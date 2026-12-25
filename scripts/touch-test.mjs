@@ -115,7 +115,8 @@ try {
   for (const id of ids) {
     await page.evaluate((i) => { const o = document.getElementById(i); o.hidden = false; o.classList.add('show'); }, id);
     await page.waitForTimeout(280);
-    const grip = await mid(`#${id} .sheet-grabber`);
+    const box = (await mid(`#${id} .modal`))[2];
+    const grip = [box.x + box.width / 2, box.y + 16, box]; // the bar at the top of the sheet
     const modal = `#${id} .modal`;
     await drag(grip, [grip[0], grip[1] + 60], { steps: 6, wait: 45, hold: true });
     assert.ok((await shift(modal)).f > 25, id + ' follows the finger');

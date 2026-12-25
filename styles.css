@@ -1,4 +1,4 @@
-/* Expense Logger 2.22.0 — dark-first, iOS-style */
+/* Expense Logger 2.23.0 — dark-first, iOS-style */
 
 :root {
   color-scheme: light dark; /* date pickers and menus follow the theme */
@@ -823,6 +823,7 @@ button.legend-row.legend-btn {
   width: 100%; background: none; border: none; font-family: inherit; font-size: 15px;
   cursor: pointer; color: inherit; text-align: left;
 }
+button.report-cat-row { border-bottom: 1px solid var(--sep); font-size: inherit; }
 button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: var(--radius-input); }
 
 .chart-legend-row { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-2); font-size: 12px; color: var(--text-dim); }
@@ -991,6 +992,13 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
   font-weight: 600;
 }
 
+.activity-filter-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
+.activity-filter-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px;
+  border: none; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--link); font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer;
+}
+.activity-filter-chip span { font-size: 17px; font-weight: 400; }
 .activity-account-segments {
   display: flex;
   gap: 2px;
@@ -1477,6 +1485,11 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 }
 .tab-btn .tab-icon { width: 24px; height: 24px; }
 .tab-btn.active { color: var(--accent); }
+.tab-btn { position: relative; }
+.tab-dot { position: absolute; top: 5px; left: calc(50% + 9px); width: 9px; height: 9px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px var(--bg); }
+.settings-value.needs-attention { color: var(--warn); }
+/* A page being swiped back, over the one it came from */
+.is-going-back { z-index: 95; background: var(--bg); box-shadow: 0 0 0 var(--gutter) var(--bg), -8px 0 40px 8px rgba(0, 0, 0, .5); }
 .tab-btn-add { flex: 0 0 72px; margin-top: -18px; max-height: none; min-height: 0; }
 .add-fab {
   width: 56px; height: 56px;
@@ -1704,6 +1717,23 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 @media (max-height: 840px) {
   #catModal .modal.cat-sheet-modal { max-height: 94dvh; overflow-y: auto; }
 }
+/* The title bar stays while the sheet scrolls, so it draws the grabber and owns the sheet's top edge. */
+.sheet-modal:has(> .sheet-header) { padding-top: 0; }
+.sheet-modal:has(> .sheet-header) > .sheet-grabber { display: none; }
+.sheet-modal > .sheet-header {
+  position: sticky; top: 0; z-index: 6; flex-shrink: 0;
+  margin: 0 calc(-1 * var(--gutter)) var(--sp-2);
+  padding: 29px var(--gutter) var(--sp-2);
+  background: var(--card);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--fast) var(--ease);
+}
+.sheet-modal > .sheet-header::before {
+  content: ''; position: absolute; top: var(--sp-3); left: calc(50% - 18px);
+  width: 36px; height: 5px; border-radius: 3px; background: var(--sep);
+}
+.sheet-modal.is-scrolled > .sheet-header { border-bottom-color: var(--sep); }
 .sheet-grabber {
   width: 36px; height: 5px;
   background: var(--sep);
@@ -2399,6 +2429,11 @@ a.settings-row-btn { text-decoration: none; }
 .report-total { font-size: 40px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
 .report-cat-row { border-bottom: 1px solid var(--sep); }
 .report-cat-row:last-child { border-bottom: none; padding-bottom: 0; }
+.report-cat-row .chevron { margin-left: var(--sp-2); font-weight: 400; }
+[data-report-entry] { cursor: pointer; transition: background-color var(--fast) var(--ease); }
+[data-report-entry]:active { background-color: color-mix(in srgb, var(--text) 7%, transparent); }
+@media (hover: hover) { [data-report-entry]:hover { background-color: color-mix(in srgb, var(--text) 4%, transparent); } }
+button.report-tx-label-text { padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .report-share { margin-left: var(--sp-2); font-weight: 400; color: var(--text-dim); }
 .report-tx-cat { margin-left: var(--sp-2); color: var(--text-dim); }
 .report-tx-all { display: block; margin: 0 auto; }
