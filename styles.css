@@ -170,11 +170,6 @@ body {
   font-weight: 700;
   margin: 0;
   letter-spacing: -0.02em;
-  transition: font-size 0.2s ease, line-height 0.2s ease;
-}
-.screen-header-wrap.compact .screen-title {
-  font-size: 17px;
-  line-height: 22px;
 }
 .screen-title-compact {
   display: none;
@@ -184,7 +179,8 @@ body {
   position: absolute;
   left: var(--gutter);
   right: var(--gutter);
-  top: calc(env(safe-area-inset-top, 0px) + var(--sp-3));
+  top: calc(env(safe-area-inset-top, 0px) + var(--sp-2) + 2px);
+  line-height: 34px;
   text-align: center;
   pointer-events: none;
 }
@@ -1534,6 +1530,14 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 .modal-overlay.sheet.show.is-under { visibility: hidden; pointer-events: none; }
 .modal-overlay.sheet.is-over::before { transition: none; }
 
+/* Dropdowns say so with an arrow */
+.modal select:not(.visually-hidden-input) {
+  -webkit-appearance: none; appearance: none; padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='16' fill='none' stroke='%238A91A3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.500 6l3.500-3.500L9.500 6M2.500 10L6 13.500 9.500 10'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 14px center;
+}
+#settingsMain { padding-top: var(--sp-2); }
+
 /* —— Motion (motion.js) —— */
 .seg-control, .forecast-range-toggle, .activity-range-chips, .activity-account-segments { position: relative; isolation: isolate; }
 .m-pill { position: absolute; z-index: 0; pointer-events: none; }
@@ -1681,7 +1685,7 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 .sheet-header {
   display: grid;
   grid-template-columns: minmax(64px, 1fr) auto minmax(64px, 1fr);
-  align-items: center;
+  align-items: baseline;
   gap: var(--sp-2);
   margin-bottom: var(--sp-4);
 }
@@ -1893,8 +1897,9 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
 .settings-row-btn { gap: var(--sp-2); }
 .settings-row-btn.danger-text { color: var(--danger); }
 .settings-row-btn > .chevron { margin-left: auto; }
-.settings-value { margin-left: auto; color: var(--text-dim); font-size: 15px; }
+.settings-value { margin-left: auto; color: var(--text-dim); }
 .settings-value + .chevron { margin-left: 0; }
+.settings-account-row .settings-value { color: var(--text); font-weight: 600; }
 .settings-nav { margin-bottom: var(--sp-4); }
 .settings-nav .forecast-nav-title { outline: none; white-space: nowrap; }
 .settings-page > .inset-group .inset-hint { padding: var(--sp-2) var(--sp-4) 0; }

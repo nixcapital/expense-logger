@@ -10508,7 +10508,7 @@
         html += '<button type="button" class="settings-account-row settings-account-row-btn" data-balance-acct="' + escHtml(a.id) + '">';
         html += '<div class="settings-account-main">' + accountMiniIconHTML(a) + '<div><div class="settings-account-name">' + escHtml(a.name) + '</div>';
         html += '<div class="settings-account-sub">Bank account</div></div></div>';
-        html += '<span class="settings-value">Balance</span><span class="chevron" aria-hidden="true">›</span></button>';
+        html += '<span class="settings-value">' + (typeof a.currentBalance === 'number' ? fmtMoneyDisplay(a.currentBalance) : 'Set balance') + '</span><span class="chevron" aria-hidden="true">›</span></button>';
       } else if (a.type === 'credit_card') {
         var sub = 'Credit card';
         if (checking) sub += ' · paid from ' + checking.name;
@@ -10675,6 +10675,8 @@
       $versionLine.textContent = 'Version ' + APP_VERSION;
     }
     window.scrollTo(0, 0);
+    var header = $('tab-' + tab).querySelector('.screen-header-wrap');
+    if (header) header.classList.remove('compact'); // left scrolled last time
     if (changed) Motion.stagger($('tab-' + tab));
   }
 
