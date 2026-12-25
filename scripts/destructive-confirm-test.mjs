@@ -233,7 +233,7 @@ async function run() {
   await page.locator('#categoryList [data-del="other"]').click();
   await waitScrim(page);
   const otherHint = await page.locator('#destructiveConfirmHint').innerText();
-  assert.match(otherHint, /2 expenses will move to Dining/, otherHint);
+  assert.match(otherHint, /2 expenses and 1 recurring item will move to Dining/, otherHint);
   await tapCancel(page);
 
   console.log('destructive-confirm-test: clear all two-step cancel');
