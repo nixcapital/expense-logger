@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.21.0">
-<link rel="stylesheet" href="icon-animations.css?v=2.21.0">
+<link rel="stylesheet" href="styles.css?v=2.22.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.22.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -1088,29 +1088,16 @@
   </div>
 </div>
 
-<!-- Spending Wrapped (story slides) -->
-<div class="modal-overlay wrapped-overlay" id="wrappedModal" aria-hidden="true">
-  <div class="wrapped-stories" id="wrappedStories" hidden>
-    <div class="wrapped-progress" id="wrappedProgress" role="tablist" aria-label="Slide progress"></div>
+<!-- Spending Wrapped (a carousel of slides) -->
+<div class="modal-overlay wrapped-overlay" id="wrappedModal" role="dialog" aria-modal="true" aria-labelledby="wrappedTopTitle" aria-hidden="true">
+  <div class="wrapped-stories" id="wrappedStories">
+    <div class="wrapped-progress" id="wrappedProgress" aria-hidden="true"></div>
     <header class="wrapped-topbar">
-      <span class="wrapped-topbar-title"><span data-ui-icon="ui-sparkles" data-ui-icon-size="sm" aria-hidden="true"></span> <span id="wrappedTopTitle">Spending Wrapped</span></span>
+      <h2 class="wrapped-topbar-title" id="wrappedTopTitle"></h2>
       <button type="button" class="wrapped-close-btn" id="wrappedCloseBtn" aria-label="Close">✕</button>
     </header>
-    <div class="wrapped-stage" id="wrappedStage">
-      <div class="wrapped-tap-zones" id="wrappedTapZones" aria-hidden="true">
-        <button type="button" class="wrapped-tap-back" id="wrappedTapBack" tabindex="-1" aria-label="Previous slide"></button>
-        <button type="button" class="wrapped-tap-next" id="wrappedTapNext" tabindex="-1" aria-label="Next slide"></button>
-      </div>
-      <div class="wrapped-slides" id="wrappedSlides"></div>
-    </div>
-    <p class="wrapped-footer-hint" id="wrappedFooterHint">Tap to continue ›</p>
-    <div class="wrapped-summary-actions" id="wrappedSummaryActions" hidden>
-      <button type="button" class="wrapped-share-btn" id="wrappedShareBtn"><span data-ui-icon="ui-insight" data-ui-icon-size="sm" aria-hidden="true"></span> Share</button>
-      <button type="button" class="wrapped-done-btn" id="wrappedDoneBtn">Done</button>
-    </div>
-    <p class="wrapped-share-note" id="wrappedShareNote" hidden>Saves as an image. Only these numbers are shared.</p>
+    <div class="wrapped-slides" id="wrappedSlides"></div>
   </div>
-  <p class="hint wrapped-empty" id="wrappedEmpty" hidden>No spending data for this month.</p>
 </div>
 
 <div class="modal-overlay sheet modal-front" id="householdJoinSheet" hidden>
@@ -1168,14 +1155,14 @@
   </div>
 </div>
 
-<script src="icon-system.js?v=2.21.0"></script>
-<script src="forecast.js?v=2.21.0"></script>
-<script src="wrapped.js?v=2.21.0"></script>
-<script src="brief.js?v=2.21.0"></script>
-<script src="household-crypto.js?v=2.21.0"></script>
-<script src="motion.js?v=2.21.0"></script>
-<script src="touch.js?v=2.21.0"></script>
-<script src="app.js?v=2.21.0"></script>
+<script src="icon-system.js?v=2.22.0"></script>
+<script src="forecast.js?v=2.22.0"></script>
+<script src="wrapped.js?v=2.22.0"></script>
+<script src="brief.js?v=2.22.0"></script>
+<script src="household-crypto.js?v=2.22.0"></script>
+<script src="motion.js?v=2.22.0"></script>
+<script src="touch.js?v=2.22.0"></script>
+<script src="app.js?v=2.22.0"></script>
 <script>
 (function () {
   'use strict';

@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.21.0';
+  var APP_VERSION = '2.22.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -469,19 +469,10 @@
   var $homeRecapText = $('homeRecapText');
   var $wrappedModal = $('wrappedModal');
   var $wrappedStories = $('wrappedStories');
-  var $wrappedEmpty = $('wrappedEmpty');
   var $wrappedCloseBtn = $('wrappedCloseBtn');
-  var $wrappedShareBtn = $('wrappedShareBtn');
-  var $wrappedDoneBtn = $('wrappedDoneBtn');
   var $wrappedSlides = $('wrappedSlides');
   var $wrappedProgress = $('wrappedProgress');
   var $wrappedTopTitle = $('wrappedTopTitle');
-  var $wrappedFooterHint = $('wrappedFooterHint');
-  var $wrappedSummaryActions = $('wrappedSummaryActions');
-  var $wrappedShareNote = $('wrappedShareNote');
-  var $wrappedTapBack = $('wrappedTapBack');
-  var $wrappedTapNext = $('wrappedTapNext');
-  var $wrappedTapZones = $('wrappedTapZones');
   var EW = window.ExpenseWrapped;
   var $openWrappedBtn = $('openWrappedBtn');
 
@@ -4197,22 +4188,9 @@
   var wrappedMonth = null;
   var wrappedPayload = null;
   var wrappedSlideIndex = 0;
-  var wrappedSlideVisitKey = '';
 
-  function wrappedMonthTitle(y, m) {
-    return 'Spending Wrapped · ' + monthShort(new Date(y, m, 1)) + ' ' + y;
-  }
-
-  function wrappedTrendArrow(diff) {
-    if (diff > 0) return '↗';
-    if (diff < 0) return '↘';
-    return '→';
-  }
-
-  function wrappedPctLabel(n) {
-    if (n == null || isNaN(n)) return '';
-    return (n > 0 ? '+' : '') + n + '%';
-  }
+  function monthLong(y, m) { return new Date(y, m, 1).toLocaleDateString(undefined, { month: 'long' }); }
+  function wrappedMonthTitle(y, m) { return monthLong(y, m) + ' ' + y; }
 
   function renderWrappedSlideHtml(slideId, d, parts) {
     if (slideId === 'total') {
@@ -4220,11 +4198,8 @@
       var cmpLine = '';
       if (cmp) {
         var less = d.vsLast.diff < 0;
-        cmpLine = '<p class="wrapped-hero-sub">'
-          + wrappedTrendArrow(d.vsLast.diff) + ' '
-          + fmtMoneyDisplay(Math.abs(d.vsLast.diff)) + (less ? ' less' : ' more') + ' than '
-          + monthShort(new Date(d.bars[d.bars.length - 2].y, d.bars[d.bars.length - 2].m, 1))
-          + '</p>';
+        cmpLine = '<p class="wrapped-hero-sub">' + fmtMoneyDisplay(Math.abs(d.vsLast.diff)) + (less ? ' less' : ' more') + ' than '
+          + escHtml(monthLong(d.bars[d.bars.length - 2].y, d.bars[d.bars.length - 2].m)) + '</p>';
       }
       var maxBar = 0;
       d.bars.forEach(function (b) { if (b.total > maxBar) maxBar = b.total; });
@@ -4233,36 +4208,19 @@
         var cls = b.isCurrent ? ' wrapped-bar-current' : '';
         return '<div class="wrapped-mini-bar' + cls + '">'
           + '<span class="wrapped-mini-bar-val">' + fmtMoneyDisplay(b.total) + '</span>'
-          + '<span class="wrapped-mini-bar-fill" style="--h:' + h + 'px" data-bar-idx="' + i + '"></span>'
+          + '<span class="wrapped-mini-bar-fill" style="--h:' + h + 'px;--i:' + i + '"></span>'
           + '<span class="wrapped-mini-bar-label">' + escHtml(b.label) + '</span></div>';
       }).join('');
-      var vsLeft = '';
-      var vsRight = '';
-      if (d.compare && d.vsLast) {
-        vsLeft = '<div class="wrapped-split-stat"><span class="wrapped-kicker">Vs. ' + monthShort(new Date(d.bars[d.bars.length - 2].y, d.bars[d.bars.length - 2].m, 1)) + '</span>'
-          + '<span class="wrapped-stat-lg wrapped-good" data-count="' + d.vsLast.pct + '" data-count-suffix="%" data-count-decimals="0" data-count-skip="1">' + wrappedPctLabel(d.vsLast.pct) + '</span>'
-          + '<span class="wrapped-stat-sub">was ' + fmtMoneyDisplay(d.vsLast.prevTotal) + '</span></div>';
-      }
-      if (d.vsAvg3) {
-        vsRight = '<div class="wrapped-split-stat"><span class="wrapped-kicker">Vs. 3-month avg</span>'
-          + '<span class="wrapped-stat-lg wrapped-good" data-count="' + d.vsAvg3.diff + '" data-count-money="signed">' + fmtMoneySigned(d.vsAvg3.diff) + '</span>'
-          + '<span class="wrapped-stat-sub">avg ' + fmtMoneyDisplay(d.vsAvg3.avg) + '</span></div>';
-      }
-      var splitHtml = (vsLeft || vsRight)
-        ? '<div class="wrapped-card wrapped-card--dim wrapped-split">' + vsLeft + (vsLeft && vsRight ? '<div class="wrapped-split-divider"></div>' : '') + vsRight + '</div>' : '';
+      var avg = d.vsAvg3 ? '<div class="wrapped-card wrapped-card--dim wrapped-purchase-row wrapped-purchase-row--plain"><div><strong>3-month average</strong>'
+        + '<p class="wrapped-stat-sub">' + fmtMoneyDisplay(d.vsAvg3.avg) + '</p></div>'
+        + '<span class="wrapped-cat-amt' + (d.vsAvg3.diff < 0 ? ' wrapped-good' : '') + '">' + fmtMoneySigned(d.vsAvg3.diff) + '</span></div>' : '';
       return '<div class="wrapped-slide" data-slide="total">'
-        + '<div class="wrapped-card wrapped-hero wrapped-hero--blue wrapped-hero--fill">'
-        + '<span class="wrapped-kicker">' + monthShort(new Date(parts.y, parts.m, 1)).toUpperCase() + ' ' + parts.y + '</span>'
-        + '<h2 class="wrapped-hero-title">Your month, wrapped.</h2>'
-        + '<p class="wrapped-hero-lead">You spent</p>'
-        + '<p class="wrapped-hero-num" data-count="' + d.total + '" data-count-money="1">' + fmtMoneyDisplay(d.total) + '</p>'
+        + '<div class="wrapped-hero">'
+        + '<span class="wrapped-kicker">You spent</span>'
+        + '<p class="wrapped-hero-num">' + fmtMoneyDisplay(d.total) + '</p>'
         + cmpLine
         + '<div class="wrapped-mini-bars">' + barsHtml + '</div></div>'
-        + splitHtml
-        + '<div class="wrapped-card wrapped-card--dim wrapped-row-card">'
-        + '<span class="wrapped-row-icon">' + uiIcon('receipt', 'sm') + '</span>'
-        + '<div><strong>' + d.purchaseCount + ' purchases logged</strong>'
-        + '<p class="wrapped-stat-sub">Transfers and card payments left out</p></div></div></div>';
+        + avg + '</div>';
     }
     if (slideId === 'topCategory') {
       var top = d.top;
@@ -4277,31 +4235,29 @@
       }).join('');
       var chLine = '';
       if (top.changeFromLast != null) {
-        chLine = wrappedTrendArrow(top.changeFromLast) + ' '
-          + (top.changeFromLast >= 0 ? 'Up ' : 'Down ') + fmtMoneyDisplay(Math.abs(top.changeFromLast))
-          + ' from last month · ' + top.sharePct + '% of your month';
+        chLine = Math.abs(top.changeFromLast) < 0.005 ? 'Same as last month · ' + top.sharePct + '% of spending' : (top.changeFromLast >= 0 ? 'Up ' : 'Down ') + fmtMoneyDisplay(Math.abs(top.changeFromLast))
+          + ' from last month · ' + top.sharePct + '% of spending';
       } else {
-        chLine = top.sharePct + '% of your month';
+        chLine = top.sharePct + '% of spending';
       }
       return '<div class="wrapped-slide" data-slide="topCategory">'
-        + '<div class="wrapped-card wrapped-hero wrapped-hero--orange">'
+        + '<div class="wrapped-hero">'
         + '<span class="wrapped-kicker">Top category</span>'
         + '<span class="wrapped-hero-icon">' + iconBadge(top.cat, 'md') + '</span>'
-        + '<h2 class="wrapped-hero-title">' + escHtml(top.cat.name) + ' took the lead.</h2>'
-        + '<p class="wrapped-hero-num" data-count="' + top.amount + '" data-count-money="1">' + fmtMoneyDisplay(top.amount) + '</p>'
+        + '<h2 class="wrapped-hero-title">' + escHtml(top.cat.name) + '</h2>'
+        + '<p class="wrapped-hero-num">' + fmtMoneyDisplay(top.amount) + '</p>'
         + '<p class="wrapped-hero-sub">' + escHtml(chLine) + '</p></div>'
-        + '<div class="wrapped-card wrapped-card--dim"><span class="wrapped-kicker">Where it all went</span>'
-        + '<div class="wrapped-stack-bar" data-animate-stack>' + stack + '</div>'
+        + '<div class="wrapped-card wrapped-card--dim"><span class="wrapped-kicker">All categories</span>'
+        + '<div class="wrapped-stack-bar">' + stack + '</div>'
         + '<div class="wrapped-cat-list">' + rows + '</div></div></div>';
     }
     if (slideId === 'regulars') {
       var hero = '';
       if (d.regular) {
-        hero = '<div class="wrapped-card wrapped-hero wrapped-hero--gold">'
-          + '<span class="wrapped-kicker">Your regular</span>'
-          + '<span class="wrapped-hero-icon">' + uiIcon('coffee', 'md') + '</span>'
-          + '<h2 class="wrapped-hero-title">' + escHtml(d.regular.name) + ' knows your order.</h2>'
-          + '<p class="wrapped-hero-num" data-count="' + d.regular.visits + '" data-count-suffix=" visits" data-count-decimals="0">' + d.regular.visits + ' visits</p>'
+        hero = '<div class="wrapped-hero">'
+          + '<span class="wrapped-kicker">Most visited</span>'
+          + '<h2 class="wrapped-hero-title">' + escHtml(d.regular.name) + '</h2>'
+          + '<p class="wrapped-hero-num">' + d.regular.visits + ' visits</p>'
           + '<p class="wrapped-hero-sub">' + fmtMoneyDisplay(d.regular.total) + ' total · about '
           + fmtMoneyDisplay(d.regular.avg) + ' a visit</p></div>';
       }
@@ -4309,20 +4265,19 @@
       if (d.fun) {
         fun = '<div class="wrapped-card wrapped-card--dim wrapped-row-card">'
           + '<span class="wrapped-row-icon">' + uiIcon('coffee', 'sm') + '</span>'
-          + '<div><span class="wrapped-kicker">Fun stat</span><strong>' + d.fun.count + ' ' + d.fun.label + '</strong>'
+          + '<div><strong>' + d.fun.count + ' ' + d.fun.label + '</strong>'
           + '<p class="wrapped-stat-sub">One every ' + (Math.round(d.fun.daysBetween * 10) / 10) + ' days · '
           + fmtMoneyDisplay(d.fun.total) + '</p></div></div>';
       }
       var chips = '';
       if (d.newPlaces && d.newPlaces.length) {
         var newCount = d.newPlaces.length + (d.newPlacesOverflow || 0);
-        chips = '<div class="wrapped-card wrapped-card--dim"><span class="wrapped-kicker">' + newCount + ' new places this month</span>'
+        chips = '<div class="wrapped-card wrapped-card--dim"><span class="wrapped-kicker">' + newCount + (newCount === 1 ? ' new place</span>' : ' new places</span>')
           + '<div class="wrapped-chips">' + d.newPlaces.map(function (n) {
-            return '<span class="wrapped-chip" data-chip>' + escHtml(n) + '</span>';
+            return '<span class="wrapped-chip">' + escHtml(n) + '</span>';
           }).join('')
-          + (d.newPlacesOverflow ? '<span class="wrapped-chip wrapped-chip--more" data-chip>+' + d.newPlacesOverflow + ' more</span>' : '')
-          + '</div>'
-          + '<p class="wrapped-stat-sub">First time they\'ve shown up in your history.</p></div>';
+          + (d.newPlacesOverflow ? '<span class="wrapped-chip wrapped-chip--more">+' + d.newPlacesOverflow + ' more</span>' : '')
+          + '</div></div>';
       }
       return '<div class="wrapped-slide" data-slide="regulars">' + hero + fun + chips + '</div>';
     }
@@ -4335,14 +4290,14 @@
       var wkBars = wk.totals.map(function (v, i) {
         var h = wkMax > 0 ? Math.max(6, Math.round((v / wkMax) * 64)) : 6;
         var cls = i === wk.topIndex ? ' wrapped-bar-current wrapped-bar-pink' : '';
-        return '<span class="wrapped-wday-bar' + cls + '" style="--h:' + h + 'px" data-bar-idx="' + i + '"></span>';
+        return '<span class="wrapped-wday-bar' + cls + '" style="--h:' + h + 'px;--i:' + i + '"></span>';
       }).join('');
       var wkLabels = wk.labels.map(function (l, i) {
         return '<span' + (i === wk.topIndex ? ' class="wrapped-wday-active"' : '') + '>' + l + '</span>';
       }).join('');
       var purchaseCard = '';
       if (d.biggestPurchase) {
-        purchaseCard = '<div class="wrapped-card wrapped-card--dim"><span class="wrapped-kicker">Biggest single purchase</span>'
+        purchaseCard = '<div class="wrapped-card wrapped-card--dim"><span class="wrapped-kicker">Biggest purchase</span>'
           + '<div class="wrapped-purchase-row"><span class="wrapped-row-icon">' + iconBadge(d.biggestPurchase.cat, 'sm') + '</span>'
           + '<div><strong>' + escHtml(d.biggestPurchase.merchant) + '</strong>'
           + '<p class="wrapped-stat-sub">' + escHtml(d.biggestPurchase.cat.name) + ' · '
@@ -4350,92 +4305,79 @@
           + '<span class="wrapped-cat-amt">' + fmtMoneyDisplay(d.biggestPurchase.amount) + '</span></div></div>';
       }
       return '<div class="wrapped-slide" data-slide="bigMoments">'
-        + '<div class="wrapped-card wrapped-hero wrapped-hero--pink">'
-        + '<span class="wrapped-kicker">Big moments</span>'
-        + '<h2 class="wrapped-hero-title">Your biggest day</h2>'
+        + '<div class="wrapped-hero">'
+        + '<span class="wrapped-kicker">Biggest day</span>'
         + '<p class="wrapped-hero-num wrapped-hero-num--text">' + escHtml(dayLabel) + '</p>'
-        + '<p class="wrapped-hero-sub">' + fmtMoneyDisplay(day.total) + ' across ' + day.stops + ' stops</p>'
+        + '<p class="wrapped-hero-sub">' + fmtMoneyDisplay(day.total) + ' at ' + day.stops + (day.stops === 1 ? ' place</p>' : ' places</p>')
         + '<p class="wrapped-hero-detail">' + escHtml(day.merchants.join(' · ')) + '</p></div>'
         + purchaseCard
-        + '<div class="wrapped-card wrapped-card--dim"><span class="wrapped-kicker">' + wk.topName + 's are your day</span>'
+        + '<div class="wrapped-card wrapped-card--dim"><span class="wrapped-kicker">By weekday</span>'
         + '<div class="wrapped-wday-chart">' + wkBars + '</div>'
         + '<div class="wrapped-wday-labels">' + wkLabels + '</div>'
-        + '<p class="wrapped-stat-sub">' + wk.topSharePct + '% of your spending happened on a ' + wk.topName + '.</p></div></div>';
+        + '<p class="wrapped-stat-sub">' + wk.topSharePct + '% on ' + wk.topName + 's</p></div></div>';
     }
     if (slideId === 'recurring') {
       var worth = d.worthLook.map(function (w) {
-        var badge = w.type === 'new' ? '<span class="wrapped-badge wrapped-badge--new">New</span>'
-          : w.type === 'priceUp' ? '<span class="wrapped-badge wrapped-badge--up">Price up</span>' : '';
         var sub = w.type === 'new'
-          ? escHtml(w.item.cat.name) + ' · first charge ' + new Date(w.item.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-          : escHtml(w.item.cat.name) + (w.prevAmount ? ' · was ' + fmtMoneyDisplay(w.prevAmount) + ' last month' : '');
+          ? 'New · ' + new Date(w.item.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+          : (w.prevAmount ? 'Was ' + fmtMoneyDisplay(w.prevAmount) + ' last month' : escHtml(w.item.cat.name));
         return '<div class="wrapped-purchase-row"><span class="wrapped-row-icon">' + uiIcon('ticket', 'sm') + '</span>'
-          + '<div><strong>' + escHtml(w.item.name) + ' ' + badge + '</strong><p class="wrapped-stat-sub">' + sub + '</p></div>'
+          + '<div><strong>' + escHtml(w.item.name) + '</strong><p class="wrapped-stat-sub">' + sub + '</p></div>'
           + '<span class="wrapped-cat-amt">' + fmtMoneyDisplay(w.item.amount) + '</span></div>';
       }).join('');
       var steadyNames = d.steady.names.join(', ');
       if (d.steady.count > d.steady.names.length) steadyNames += ' + ' + (d.steady.count - d.steady.names.length) + ' more';
       return '<div class="wrapped-slide" data-slide="recurring">'
-        + '<div class="wrapped-card wrapped-hero wrapped-hero--purple">'
-        + '<span class="wrapped-kicker">On repeat</span>'
-        + '<span class="wrapped-hero-icon">' + uiIcon('ui-repeat', 'md') + '</span>'
-        + '<h2 class="wrapped-hero-title">Your recurring charges.</h2>'
-        + '<p class="wrapped-hero-num" data-count="' + d.total + '" data-count-money="1">' + fmtMoneyDisplay(d.total) + '</p>'
-        + '<p class="wrapped-hero-sub">' + d.count + ' charges · ' + d.sharePct + '% of your month</p></div>'
-        + (worth ? '<div class="wrapped-card wrapped-card--dim"><span class="wrapped-kicker">Worth a look</span>' + worth + '</div>' : '')
-        + '<div class="wrapped-card wrapped-card--dim wrapped-row-card"><span class="wrapped-row-icon wrapped-row-icon--ok">' + uiIcon('ui-trend-down', 'sm') + '</span>'
-        + '<div><strong class="wrapped-steady-line">' + d.steady.count + ' steady, same as last month</strong>'
+        + '<div class="wrapped-hero">'
+        + '<span class="wrapped-kicker">Recurring</span>'
+        + '<p class="wrapped-hero-num">' + fmtMoneyDisplay(d.total) + '</p>'
+        + '<p class="wrapped-hero-sub">' + d.count + ' charges · ' + d.sharePct + '% of spending</p></div>'
+        + (worth ? '<div class="wrapped-card wrapped-card--dim"><span class="wrapped-kicker">Changed this month</span>' + worth + '</div>' : '')
+        + '<div class="wrapped-card wrapped-card--dim wrapped-row-card">'
+        + '<div><strong class="wrapped-steady-line">' + d.steady.count + ' unchanged</strong>'
         + '<p class="wrapped-stat-sub">' + escHtml(steadyNames) + '</p></div>'
         + '<span class="wrapped-cat-amt">' + fmtMoneyDisplay(d.steady.total) + '</span></div></div>';
     }
     if (slideId === 'budgets') {
       var rows = d.rows.map(function (r) {
-        var status = r.over ? fmtMoneyDisplay(r.spent - r.limit) + ' over' : fmtMoneyDisplay(r.delta) + ' left';
+        var status = r.over ? fmtMoneyDisplay(r.spent - r.limit) + ' over' : '';
         var cls = r.over ? 'wrapped-budget-over' : 'wrapped-budget-ok';
         return '<div class="wrapped-budget-row"><div class="wrapped-budget-head">'
           + '<span class="wrapped-cat-icon">' + iconBadge(r.cat, 'sm') + '</span>'
           + '<span class="wrapped-cat-name">' + escHtml(r.cat.name) + '</span>'
-          + '<span class="wrapped-budget-ratio">' + fmtMoneyDisplay(r.spent) + ' / ' + fmtMoneyDisplay(r.limit) + '</span>'
-          + '<span class="wrapped-budget-status ' + cls + '">' + status + '</span></div>'
-          + '<div class="wrapped-budget-track"><div class="wrapped-budget-fill ' + cls + '" style="width:' + r.pct + '%" data-bar-pct="' + r.pct + '"></div></div></div>';
+          + '<span class="wrapped-budget-ratio">' + fmtMoneyDisplay(r.spent) + ' of ' + fmtMoneyDisplay(r.limit) + '</span>'
+          + (status ? '<span class="wrapped-budget-status ' + cls + '">' + status + '</span>' : '') + '</div>'
+          + '<div class="wrapped-budget-track"><div class="wrapped-budget-fill ' + cls + '" style="width:' + r.pct + '%"></div></div></div>';
       }).join('');
       var under = d.totalDelta >= 0;
       return '<div class="wrapped-slide" data-slide="budgets">'
-        + '<div class="wrapped-card wrapped-hero wrapped-hero--green">'
+        + '<div class="wrapped-hero">'
         + '<span class="wrapped-kicker">Budgets</span>'
-        + '<span class="wrapped-hero-icon">' + uiIcon('ui-insight', 'md') + '</span>'
-        + '<h2 class="wrapped-hero-title">You stayed on budget in</h2>'
-        + '<p class="wrapped-hero-num" data-count="' + d.onTrack + '" data-count-suffix=" of ' + d.totalCategories + '" data-count-decimals="0">' + d.onTrack + ' of ' + d.totalCategories + '</p>'
-        + '<p class="wrapped-hero-sub">' + fmtMoneyDisplay(Math.abs(d.totalDelta)) + (under ? ' under' : ' over') + ' your ' + fmtMoneyDisplay(d.totalLimit) + ' total</p></div>'
-        + '<div class="wrapped-card wrapped-card--dim"><span class="wrapped-kicker">Category budgets</span>' + rows + '</div></div>';
+        + '<p class="wrapped-hero-num">' + d.onTrack + ' of ' + d.totalCategories + '</p>'
+        + '<p class="wrapped-hero-sub">on budget · ' + fmtMoneyDisplay(Math.abs(d.totalDelta)) + (under ? ' under' : ' over') + ' in total</p></div>'
+        + '<div class="wrapped-card wrapped-card--dim"><span class="wrapped-kicker">By category</span>' + rows + '</div></div>';
     }
     if (slideId === 'winsAccounts') {
       var winHero = '';
       if (d.win) {
-        winHero = '<div class="wrapped-card wrapped-hero wrapped-hero--teal">'
-          + '<span class="wrapped-kicker">Nice work</span>'
+        winHero = '<div class="wrapped-hero">'
+          + '<span class="wrapped-kicker">Biggest drop</span>'
           + '<span class="wrapped-hero-icon">' + iconBadge(d.win.cat, 'md') + '</span>'
-          + '<h2 class="wrapped-hero-title">' + escHtml(d.win.cat.name) + ' spending dropped.</h2>'
-          + '<p class="wrapped-hero-num" data-count="' + d.win.pct + '" data-count-suffix="%" data-count-decimals="0">' + d.win.pct + '%</p>'
-          + '<p class="wrapped-hero-sub">' + fmtMoneyDisplay(d.win.cur) + ' vs ' + fmtMoneyDisplay(d.win.prev) + ' last month</p></div>';
+          + '<h2 class="wrapped-hero-title">' + escHtml(d.win.cat.name) + '</h2>'
+          + '<p class="wrapped-hero-num" >−' + Math.abs(d.win.pct) + '%</p>'
+          + '<p class="wrapped-hero-sub">' + fmtMoneyDisplay(d.win.prev) + ' to ' + fmtMoneyDisplay(d.win.cur) + '</p></div>';
       }
       var stack = d.accounts.map(function (a) {
         return '<span class="wrapped-stack-seg" style="width:' + a.sharePct + '%;background:' + safeColor(a.color) + '"></span>';
       }).join('');
       var acctRows = d.accounts.map(function (a) {
-        return '<div class="wrapped-purchase-row"><span class="wrapped-row-icon" style="background:' + safeColor(a.color) + '33">'
-          + uiIcon(a.id.indexOf('checking') >= 0 ? 'home' : 'receipt', 'sm') + '</span>'
-          + '<div><strong>' + escHtml(a.name) + '</strong><p class="wrapped-stat-sub">' + a.sharePct + '% · ' + a.count + ' purchases</p></div>'
+        return '<div class="wrapped-purchase-row"><span class="wrapped-dot" style="background:' + safeColor(a.color) + '"></span>'
+          + '<div><strong>' + escHtml(a.name) + '</strong><p class="wrapped-stat-sub">' + a.sharePct + '%</p></div>'
           + '<span class="wrapped-cat-amt">' + fmtMoneyDisplay(a.amount) + '</span></div>';
       }).join('');
-      var xfer = d.transferSkipped
-        ? '<div class="wrapped-card wrapped-card--dim wrapped-row-card"><span class="wrapped-row-icon">' + uiIcon('ui-repeat', 'sm') + '</span>'
-          + '<div><strong>' + fmtMoneyDisplay(d.transferSkipped) + ' card payment skipped</strong>'
-          + '<p class="wrapped-stat-sub">Transfers aren\'t spending, so we left it out.</p></div></div>' : '';
       return '<div class="wrapped-slide" data-slide="winsAccounts">' + winHero
         + '<div class="wrapped-card wrapped-card--dim"><span class="wrapped-kicker">How you paid</span>'
-        + '<div class="wrapped-stack-bar" data-animate-stack>' + stack + '</div>' + acctRows + '</div>'
-        + xfer + '</div>';
+        + '<div class="wrapped-stack-bar">' + stack + '</div>' + acctRows + '</div></div>';
     }
     if (slideId === 'summary') {
       var tiles = d.tiles.map(function (t) {
@@ -4447,191 +4389,80 @@
       }).join('');
       var cmp = '';
       if (d.compare && d.vsLastPct != null) {
-        cmp = '<p class="wrapped-summary-cmp">' + wrappedTrendArrow(d.vsLastPct) + ' '
+        cmp = '<p class="wrapped-summary-cmp">'
           + Math.abs(d.vsLastPct) + '% ' + (d.vsLastPct <= 0 ? 'less' : 'more') + ' than last month</p>';
       }
       return '<div class="wrapped-slide wrapped-slide--summary" data-slide="summary" id="wrappedSummaryCard">'
         + '<div class="wrapped-summary-card">'
-        + '<p class="wrapped-summary-head"><span data-ui-icon="ui-sparkles" data-ui-icon-size="sm"></span> My '
-        + monthShort(new Date(parts.y, parts.m, 1)) + ', wrapped</p>'
-        + '<p class="wrapped-summary-total" data-count="' + d.total + '" data-count-money="1">' + fmtMoneyDisplay(d.total) + '</p>'
+        + '<p class="wrapped-kicker">You spent</p>'
+        + '<p class="wrapped-summary-total">' + fmtMoneyDisplay(d.total) + '</p>'
         + cmp
         + '<div class="wrapped-summary-grid">' + tiles + '</div>'
-        + '<div class="wrapped-summary-foot"><span>Expense Logger</span><span>'
-        + monthShort(new Date(parts.y, parts.m, 1)) + ' ' + parts.y + '</span></div></div></div>';
+        + '</div>'
+        + '<button type="button" class="wrapped-share-btn" id="wrappedShareBtn">Share as image</button></div>';
     }
     return '';
   }
 
-  function renderWrappedStories(payload, slideIdx) {
-    if (!$wrappedSlides || !payload || payload.empty) {
-      if ($wrappedStories) $wrappedStories.hidden = true;
-      if ($wrappedEmpty) $wrappedEmpty.hidden = false;
-      return;
-    }
-    if ($wrappedEmpty) $wrappedEmpty.hidden = true;
-    if ($wrappedStories) $wrappedStories.hidden = false;
+  function renderWrappedStories(payload) {
     wrappedPayload = payload;
-    wrappedSlideIndex = typeof slideIdx === 'number' ? slideIdx : 0;
-    if (wrappedSlideIndex >= payload.slides.length) wrappedSlideIndex = payload.slides.length - 1;
-    if (wrappedSlideIndex < 0) wrappedSlideIndex = 0;
-
-    if ($wrappedTopTitle) $wrappedTopTitle.textContent = wrappedMonthTitle(payload.y, payload.m);
-
-    var progHtml = '';
-    payload.slides.forEach(function (s, i) {
-      progHtml += '<span class="wrapped-progress-seg' + (i <= wrappedSlideIndex ? ' is-on' : '') + (i === wrappedSlideIndex ? ' is-current' : '') + '"></span>';
+    wrappedSlideIndex = 0;
+    $wrappedTopTitle.textContent = wrappedMonthTitle(payload.y, payload.m);
+    $wrappedProgress.innerHTML = payload.slides.map(function () { return '<span class="wrapped-progress-seg"></span>'; }).join('');
+    $wrappedSlides.innerHTML = payload.slides.map(function (s) { return renderWrappedSlideHtml(s.id, s.data, payload); }).join('');
+    Array.prototype.forEach.call($wrappedSlides.children, function (el, i) {
+      el.setAttribute('role', 'group');
+      el.setAttribute('aria-label', (i + 1) + ' of ' + payload.slides.length);
     });
-    if ($wrappedProgress) $wrappedProgress.innerHTML = progHtml;
-
-    var active = payload.slides[wrappedSlideIndex];
-    var html = renderWrappedSlideHtml(active.id, active.data, payload);
-    $wrappedSlides.innerHTML = html;
-
-    var isSummary = active.id === 'summary';
-    if ($wrappedFooterHint) {
-      $wrappedFooterHint.hidden = isSummary;
-      if (!isSummary && wrappedSlideIndex === 0) {
-        $wrappedFooterHint.textContent = 'Tap to see where it went ›';
-      } else if (!isSummary) {
-        $wrappedFooterHint.textContent = 'Tap to continue ›';
-      }
-    }
-    if ($wrappedSummaryActions) $wrappedSummaryActions.hidden = !isSummary;
-    if ($wrappedShareNote) $wrappedShareNote.hidden = !isSummary;
-    if ($wrappedTapZones) $wrappedTapZones.style.pointerEvents = isSummary ? 'none' : 'auto';
-
     if (EI && EI.hydrateUiIcons) EI.hydrateUiIcons($wrappedSlides);
     refreshIconObservers($wrappedSlides);
-    runWrappedSlideMotion($wrappedSlides.querySelector('.wrapped-slide'));
   }
 
-  function runWrappedSlideMotion(slideEl) {
-    if (!slideEl) return;
-    var key = wrappedMonth.y + '-' + wrappedMonth.m + ':' + wrappedSlideIndex;
-    if (wrappedSlideVisitKey === key) return;
-    wrappedSlideVisitKey = key;
-    var reduced = prefersReducedMotion();
-    var fadeMs = reduced ? 100 : 250;
-    slideEl.style.opacity = '0';
-    requestAnimationFrame(function () {
-      slideEl.style.transition = 'opacity ' + fadeMs + 'ms ease';
-      slideEl.style.opacity = '1';
+  /** Depth: the slide in the middle is full size, its neighbours are smaller and dimmer (--away 0 to 1). */
+  function placeWrappedSlides() {
+    var slides = $wrappedSlides.children;
+    if (!slides.length) return;
+    var middle = $wrappedSlides.scrollLeft + $wrappedSlides.clientWidth / 2;
+    var best = 0;
+    var nearest = Infinity;
+    Array.prototype.forEach.call(slides, function (el, i) {
+      var off = Math.abs(el.offsetLeft + el.offsetWidth / 2 - middle);
+      el.style.setProperty('--away', Math.min(1, off / el.offsetWidth).toFixed(3));
+      if (off < nearest) { nearest = off; best = i; }
     });
-
-    slideEl.querySelectorAll('[data-count]').forEach(function (el) {
-      if (el.getAttribute('data-count-skip') === '1') return;
-      var end = parseFloat(el.getAttribute('data-count'), 10);
-      if (isNaN(end)) return;
-      var moneyMode = el.getAttribute('data-count-money');
-      var suffix = el.getAttribute('data-count-suffix') || '';
-      var dec = parseInt(el.getAttribute('data-count-decimals') || '0', 10);
-      function formatVal(val) {
-        if (moneyMode === '1') return fmtMoneyDisplay(val);
-        if (moneyMode === 'signed') return fmtMoneySigned(val);
-        if (dec) return val.toFixed(dec) + suffix;
-        return String(Math.round(val)) + suffix;
-      }
-      if (reduced) {
-        el.textContent = formatVal(end);
-        return;
-      }
-      var start = 0;
-      var dur = 250;
-      var t0 = performance.now();
-      function tick(now) {
-        var p = Math.min(1, (now - t0) / dur);
-        var eased = 1 - Math.pow(1 - p, 3);
-        var val = start + (end - start) * eased;
-        el.textContent = formatVal(val);
-        if (p < 1) requestAnimationFrame(tick);
-      }
-      requestAnimationFrame(tick);
-    });
-
-    var barDelay = reduced ? 0 : 40;
-    var barDur = reduced ? 0 : 250;
-    slideEl.querySelectorAll('[data-bar-idx], .wrapped-budget-fill, .wrapped-stack-bar .wrapped-stack-seg').forEach(function (el, i) {
-      if (el.classList.contains('wrapped-stack-seg')) {
-        el.style.transform = reduced ? 'scaleX(1)' : 'scaleX(0)';
-        el.style.transformOrigin = 'left center';
-        setTimeout(function () {
-          el.style.transition = 'transform ' + barDur + 'ms ease-out';
-          el.style.transform = 'scaleX(1)';
-        }, i * barDelay);
-        return;
-      }
-      if (el.classList.contains('wrapped-budget-fill')) {
-        var pctRaw = el.getAttribute('data-bar-pct') || '0';
-        var pctW = String(pctRaw).indexOf('%') >= 0 ? String(pctRaw) : pctRaw + '%';
-        el.style.width = reduced ? pctW : '0%';
-        setTimeout(function () {
-          el.style.transition = 'width ' + barDur + 'ms ease-out';
-          el.style.width = pctW;
-        }, i * barDelay);
-        return;
-      }
-      var h = el.style.getPropertyValue('--h');
-      if (h && el.classList.contains('wrapped-mini-bar-fill')) {
-        el.style.height = reduced ? h : '0px';
-        setTimeout(function () {
-          el.style.transition = 'height ' + barDur + 'ms ease-out';
-          el.style.height = h;
-        }, i * barDelay);
-      } else if (h) {
-        el.style.setProperty('--h-anim', reduced ? h : '0px');
-        setTimeout(function () {
-          el.style.transition = 'height ' + barDur + 'ms ease-out';
-          el.style.setProperty('--h-anim', h);
-        }, i * barDelay);
-      }
-    });
-
-    slideEl.querySelectorAll('[data-chip]').forEach(function (chip, i) {
-      if (reduced) {
-        chip.style.opacity = '1';
-        chip.style.transform = 'none';
-        return;
-      }
-      chip.style.opacity = '0';
-      chip.style.transform = 'translateY(8px)';
-      setTimeout(function () {
-        chip.style.transition = 'opacity 200ms ease, transform 200ms ease';
-        chip.style.opacity = '1';
-        chip.style.transform = 'translateY(0)';
-      }, 80 + i * 50);
+    wrappedSlideIndex = best;
+    slides[best].classList.add('is-seen'); // its bars grow the first time it is in front
+    Array.prototype.forEach.call($wrappedProgress.children, function (el, i) {
+      el.classList.toggle('is-on', i <= best);
+      el.classList.toggle('is-current', i === best);
     });
   }
 
-  function wrappedGo(delta) {
-    if (!wrappedPayload || wrappedPayload.empty) return;
-    var next = wrappedSlideIndex + delta;
-    if (next < 0 || next >= wrappedPayload.slides.length) return;
-    wrappedSlideIndex = next;
-    renderWrappedStories(wrappedPayload, wrappedSlideIndex);
+  function wrappedGo(i) {
+    var el = $wrappedSlides.children[i];
+    if (!el) return;
+    $wrappedSlides.scrollTo({
+      left: el.offsetLeft + el.offsetWidth / 2 - $wrappedSlides.clientWidth / 2,
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+    });
   }
 
-  function openWrappedModal(y, m) {
-    wrappedMonth = { y: y, m: m };
-    wrappedSlideVisitKey = '';
+  function openWrappedModal(y, m, from) {
     var payload = buildWrappedPayload(y, m);
-    if (payload.empty) {
-      if ($wrappedStories) $wrappedStories.hidden = true;
-      if ($wrappedEmpty) $wrappedEmpty.hidden = false;
-    } else {
-      renderWrappedStories(payload, 0);
-    }
-    if ($wrappedModal) {
+    if (payload.empty) { toast('No spending in ' + monthLong(y, m)); return; }
+    wrappedMonth = { y: y, m: m };
+    renderWrappedStories(payload);
+    Motion.expand(from, function () { return $wrappedStories; }, function () {
       $wrappedModal.classList.add('show');
       $wrappedModal.setAttribute('aria-hidden', 'false');
-    }
+      $wrappedSlides.scrollLeft = 0;
+      placeWrappedSlides();
+    }, true);
   }
 
   function closeWrappedModal() {
-    if ($wrappedModal) {
-      $wrappedModal.classList.remove('show');
-      $wrappedModal.setAttribute('aria-hidden', 'true');
-    }
+    $wrappedModal.classList.remove('show');
+    $wrappedModal.setAttribute('aria-hidden', 'true');
   }
 
   function drawWrappedToCanvas(payload, cb) {
@@ -4653,7 +4484,7 @@
 
     ctx.fillStyle = '#fff';
     ctx.font = '600 15px -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.fillText('My ' + monthShort(new Date(payload.y, payload.m, 1)) + ', wrapped', 36, 56);
+    ctx.fillText(wrappedMonthTitle(payload.y, payload.m), 36, 56);
     ctx.font = '700 44px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.fillText(fmtMoneyDisplay(summary.total), 36, 108);
     if (summary.compare && summary.vsLastPct != null) {
@@ -4694,9 +4525,6 @@
     ctx.fillStyle = 'rgba(255,255,255,0.9)';
     ctx.font = '600 13px -apple-system, sans-serif';
     ctx.fillText('Expense Logger', 36, h - 48);
-    ctx.textAlign = 'right';
-    ctx.fillText(monthShort(new Date(payload.y, payload.m, 1)) + ' ' + payload.y, w - 36, h - 48);
-    ctx.textAlign = 'left';
 
     canvas.toBlob(function (blob) { cb(blob); }, 'image/png');
   }
@@ -10699,20 +10527,19 @@
     var y, m;
     if (val) { var p = val.split('-'); y = parseInt(p[0], 10); m = parseInt(p[1], 10) - 1; }
     else { var n = new Date(); y = n.getFullYear(); m = n.getMonth(); }
-    openWrappedModal(y, m);
+    openWrappedModal(y, m, this);
   });
   if ($homeRecapCard) $homeRecapCard.addEventListener('click', function () {
     var now = new Date();
     var pm = now.getMonth() - 1, py = now.getFullYear();
     if (pm < 0) { pm = 11; py -= 1; }
-    openWrappedModal(py, pm);
+    openWrappedModal(py, pm, $homeRecapCard);
     if (!uiState.dismissedWrapped) uiState.dismissedWrapped = {};
     uiState.dismissedWrapped[py + '-' + pm] = true;
     saveUI();
     updateHomeRecapTeaser();
   });
   if ($wrappedCloseBtn) $wrappedCloseBtn.addEventListener('click', closeWrappedModal);
-  if ($wrappedDoneBtn) $wrappedDoneBtn.addEventListener('click', closeWrappedModal);
   var $homeForecastCard = $('homeForecastCard');
   if ($homeForecastCard) $homeForecastCard.addEventListener('click', function () {
     Motion.expand($homeForecastCard, function () { return $('tab-forecast'); }, openForecastScreen);
@@ -10875,9 +10702,25 @@
     if (ev.target === $('otherTransferSheet')) closeOtherTransferSheet();
   });
   if ($wrappedCloseBtn) $wrappedCloseBtn.addEventListener('click', function () { $wrappedModal.classList.remove('show'); });
-  if ($wrappedShareBtn) $wrappedShareBtn.addEventListener('click', shareWrapped);
-  if ($wrappedTapBack) $wrappedTapBack.addEventListener('click', function () { wrappedGo(-1); });
-  if ($wrappedTapNext) $wrappedTapNext.addEventListener('click', function () { wrappedGo(1); });
+
+
+  var wrappedFrame = 0;
+  $wrappedSlides.addEventListener('scroll', function () {
+    if (wrappedFrame) return;
+    wrappedFrame = requestAnimationFrame(function () { wrappedFrame = 0; placeWrappedSlides(); });
+  }, { passive: true });
+  // Swipe, or tap: a neighbour comes to the front, and the slide in front moves on (or back, on its left).
+  $wrappedSlides.addEventListener('click', function (e) {
+    if (e.target.closest('#wrappedShareBtn')) { shareWrapped(); return; }
+    var at = Array.prototype.indexOf.call($wrappedSlides.children, e.target.closest('.wrapped-slide'));
+    if (at !== -1 && at !== wrappedSlideIndex) wrappedGo(at);
+    else wrappedGo(wrappedSlideIndex + (e.clientX < window.innerWidth * 0.35 ? -1 : 1));
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!$wrappedModal.classList.contains('show')) return;
+    if (e.key === 'Escape') closeWrappedModal();
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); wrappedGo(wrappedSlideIndex + (e.key === 'ArrowRight' ? 1 : -1)); }
+  });
   var $summaryMonthPrev = $('summaryMonthPrev');
   var $summaryMonthNext = $('summaryMonthNext');
   var $reportMonthPrev = $('reportMonthPrev');

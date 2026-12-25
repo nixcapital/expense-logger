@@ -157,11 +157,12 @@
   }, true);
 
   // ---------- One thing opens into another ----------
-  /** Runs `change` so that `from` appears to grow into (or shrink back to) `to`. */
-  function expand(from, to, change) {
+  /** Runs `change` so that `from` appears to grow into (or shrink back to) `to`; `cover`: over the tab bar too. */
+  function expand(from, to, change, cover) {
     if (!document.startViewTransition || reduced() || !from || document.visibilityState !== 'visible') { change(); return; }
     from.style.viewTransitionName = 'm-expand';
     document.documentElement.classList.add('m-expanding');
+    document.documentElement.classList.toggle('m-cover', !!cover);
     var vt = document.startViewTransition(function () {
       from.style.viewTransitionName = '';
       change();
