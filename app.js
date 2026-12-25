@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.8.3';
+  var APP_VERSION = '2.8.4';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var DEFAULT_ACCOUNT_CHECKING = 'acct-checking';
@@ -4516,9 +4516,7 @@
       try {
         if (sessionStorage.getItem(SW_RELOAD_GUARD) === '1') return;
       } catch (e) {}
-      swReloading = true;
-      try { sessionStorage.setItem(SW_RELOAD_GUARD, '1'); } catch (e2) {}
-      window.location.reload();
+      reloadForUpdate();
     }
   }
 
@@ -10692,6 +10690,7 @@
 
   // ---------- Service worker ----------
   var swReloading = false;
+  var swReloadTimer = null;
   var SW_RELOAD_GUARD = 'expenseLogger.swReloadGuard';
 
   function postSkipWaiting(worker) {
@@ -10715,6 +10714,26 @@
   }
   window.__elFlushPendingSwReload = flushPendingSwReload;
 
+  function hasUnsavedWork() {
+    var el = document.activeElement;
+    return !!pendingImport || !!document.querySelector('.modal-overlay.show')
+      || $undoToast.classList.contains('show')
+      || !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  }
+
+  // Loads the new version, but not on top of something half-typed or an open import review.
+  function reloadForUpdate() {
+    if (swReloading) return;
+    if (hasUnsavedWork()) {
+      clearTimeout(swReloadTimer);
+      swReloadTimer = setTimeout(reloadForUpdate, 1000);
+      return;
+    }
+    swReloading = true;
+    try { sessionStorage.setItem(SW_RELOAD_GUARD, '1'); } catch (e) {}
+    window.location.reload();
+  }
+
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
 
@@ -10730,9 +10749,7 @@
           return;
         }
       } catch (e) {}
-      swReloading = true;
-      try { sessionStorage.setItem(SW_RELOAD_GUARD, '1'); } catch (e2) {}
-      window.location.reload();
+      reloadForUpdate();
     });
 
     navigator.serviceWorker.register('sw.js').then(function (reg) {
