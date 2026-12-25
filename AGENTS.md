@@ -29,7 +29,7 @@ Expense Logger is a personal expense tracker: a static PWA with no build step, n
 - The agent brief holds aggregates (category totals, income vs spend, forecast low point, runway, balances rounded to $100) and, at level L1, upcoming bills and top merchants. It must never contain account numbers or masks, Plaid ids, tokens, `expenseLogger.sync.v1`, `bankText`, receipts, or row-level transactions. A Node test checks this.
 - A user-visible release bumps the version everywhere it appears (`APP_VERSION` in `app.js`, `sw.js` `CACHE_VERSION` and `ASSET_V`, every `?v=` in `index.html`, header of `styles.css`, and the pinned version in `scripts/*-test.mjs`): patch for a fix, minor for a feature. Docs-only and workflow-only PRs do not bump it.
 - Keep PRs small, ideally under 400 changed lines. One task per PR; don't widen scope.
-- Tests run as `node scripts/<name>.mjs`. Add or update a test for any behavior change. Many scripts expect the repo at `/workspace` or `EL_ROOT`; set `EL_ROOT` if yours lives elsewhere. QA viewport is 428×926.
+- Tests run as `node scripts/<name>.mjs`. Add or update a test for any behavior change. Run them all with `node scripts/run-all-tests.mjs` (about a minute); add part of a name to run fewer. "Not run" means this machine lacks the browser, so say so in the PR; it is not a pass. Playwright must be installed in a folder above the repo, never in it. Each browser test needs its own `PORT`. Some screenshot scripts still expect the repo at `/workspace`. QA viewport is 428×926.
 
 ## Plan first
 
