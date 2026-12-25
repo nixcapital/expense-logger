@@ -693,6 +693,40 @@ const octOther = built196.events.filter(function (e) {
 });
 assert.ok(octOther.length >= 1, 'second recurring without ledger row still in October');
 
+console.log('forecast-test: a recurring item is counted once (#162)');
+{
+  const monthly = (note, amount, extra) => [3, 4, 5, 6, 7, 8, 9].map((m) => Object.assign(
+    { id: note + m, amount, categoryId: 'bills', note, ts: ts(2026, m, 1), accountId: CHECKING }, extra));
+  const build = (entries, items) => FC.buildScheduledEvents({
+    nowMs: ts(2026, 9, 16), checkingId: CHECKING, entries, transferPairs: [], recurringItems: items, maxLookaheadDays: 31
+  });
+  const nov = (r) => r.events.filter((e) => !e.daily).map((e) => [e.itemKey, e.amount]);
+  const rent = { id: 'rent', amount: 1200, categoryId: 'bills', dayOfMonth: 1, note: 'Rent' };
+  const own = monthly('Rent', 1200, { recurringId: 'rent' });
+
+  let r = build(own, [rent]);
+  assert.deepStrictEqual(nov(r), [['recurring-rent', 1200]], 'its own rows are not a second bill');
+  assert.strictEqual(r.dailySpend, 0, 'nor typical spending');
+  r = build(own, [Object.assign({ paused: true }, rent)]);
+  assert.deepStrictEqual(nov(r), [], 'a paused item stays out');
+  assert.strictEqual(r.dailySpend, 0);
+
+  for (const note of ['RENT', 'ACH DEBIT RENT PAYMENT']) {
+    r = build(monthly(note, 1200), [rent, { id: 'gym', amount: 50, categoryId: 'bills', dayOfMonth: 5, note: 'Gym' }]);
+    assert.deepStrictEqual(nov(r).map((x) => x[1]).sort(), [1200, 50], note + ': one rent, and the gym still counts');
+  }
+  r = build(monthly('RENT', 700), [rent]);
+  assert.deepStrictEqual(nov(r).map((x) => x[1]).sort(), [1200, 700], 'a different amount is a different bill');
+
+  const gym = { id: 'gym', amount: 50, categoryId: 'bills', dayOfMonth: 20, note: 'Gym' };
+  const paid = (note, amount) => nov(build([{ id: 'x', amount, note, categoryId: 'groceries', ts: ts(2026, 9, 14), accountId: CHECKING }], [gym]))
+    .filter((x) => x[0] === 'recurring-gym').length === 0;
+  assert.strictEqual(paid('Kroger', 48), false, 'groceries near the amount do not pay the gym');
+  assert.strictEqual(paid('City Gym', 48), false, 'a 3-letter name has to match exactly');
+  assert.strictEqual(paid('GYM', 52), true, 'same name, close amount');
+  assert.strictEqual(paid('PLANET FIT', 50), true, 'exact amount');
+}
+
 console.log('forecast-test: paused recurring item projects nothing (#96)');
 const recPaused = [
   { id: 'rec-paused', amount: 55, dayOfMonth: 2, note: 'Gym', categoryId: 'bills', paused: true },
