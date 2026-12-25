@@ -887,6 +887,12 @@
     return isPaycheckDeposit(note) ? INCOME_CATEGORY_ID : null;
   }
 
+  // Money into a card is a refund: it lowers what you owe and is never income.
+  function isCardAccount(id) {
+    var acct = getAccount(id);
+    return !!acct && acct.type === 'credit_card';
+  }
+
   function loadAccounts() {
     try {
       var raw = localStorage.getItem(ACCOUNTS_KEY);
@@ -5315,7 +5321,9 @@
     if ($editRememberRow) $editRememberRow.hidden = false;
     updateEditTransferInfoText();
     if ($editSheetTitle) {
-      var titles = { expense: 'Edit expense', income: 'Edit income', transfer: 'Edit transfer', other: 'Edit transfer' };
+      var refund = isCardAccount($editAccount && $editAccount.value);
+      if (seg) seg.querySelector('[data-edit-type="income"]').textContent = refund ? 'Refund' : 'Income';
+      var titles = { expense: 'Edit expense', income: refund ? 'Edit refund' : 'Edit income', transfer: 'Edit transfer', other: 'Edit transfer' };
       $editSheetTitle.textContent = titles[editEntryTypeMode] || 'Edit expense';
     }
   }
@@ -5428,8 +5436,7 @@
       entry.isTransfer = false;
       delete entry.transferKind;
       entry.isDeposit = true;
-      var inc = incomeCategoryIdForDeposit(entry.note) || INCOME_CATEGORY_ID;
-      entry.categoryId = inc;
+      entry.categoryId = INCOME_CATEGORY_ID;
     } else if (mode === 'expense') {
       entry.isTransfer = false;
       delete entry.transferKind;
@@ -5463,7 +5470,8 @@
     entry = Object.assign({}, original);
     entry.amount = Math.round(v * 100) / 100;
     applyEditTypeToEntry(entry, editEntryTypeMode);
-    if (editEntryTypeMode === 'expense' || editEntryTypeMode === 'other') entry.categoryId = catId;
+    var isRefund = editEntryTypeMode === 'income' && isCardAccount($editAccount ? $editAccount.value : entry.accountId);
+    if (editEntryTypeMode === 'expense' || editEntryTypeMode === 'other' || isRefund) entry.categoryId = catId || original.categoryId;
     entry.note = $editNote.value.trim();
     entry.ts = fromDateInputValue($editDate.value, entry.ts);
     if ($editAccount) {
@@ -5602,6 +5610,7 @@
   if ($editAmount) $editAmount.addEventListener('input', updateEditTransferInfoText);
   var editTypeSeg = $('editTypeSeg');
   if (editTypeSeg) {
+    if ($editAccount) $editAccount.addEventListener('change', function () { setEditEntryTypeMode(editEntryTypeMode); });
     Array.prototype.forEach.call(editTypeSeg.querySelectorAll('.seg-btn'), function (btn) {
       btn.addEventListener('click', function () {
         setEditEntryTypeMode(btn.dataset.editType);
@@ -6151,11 +6160,8 @@
           }
         }
         if (!cardPaymentRow) {
-        if (tnorm === 'return' || tnorm === 'refund') {
-          out.push({ status: 'credit', reason: 'Card refund/return (not spending)', note: note, amount: Math.abs(rawAmt), ts: ts });
-          continue;
-        }
-        if (!isNaN(rawAmt) && rawAmt > 0 && tnorm !== 'sale' && tnorm !== 'fee' && tnorm !== 'adjustment') {
+        if (tnorm === 'return' || tnorm === 'refund') rowIsDeposit = true;
+        else if (!isNaN(rawAmt) && rawAmt > 0 && tnorm !== 'sale' && tnorm !== 'fee' && tnorm !== 'adjustment') {
           out.push({ status: 'credit', reason: 'Credit/adjustment on card', note: note, amount: rawAmt, ts: ts });
           continue;
         }
@@ -6278,7 +6284,7 @@
       }
       contentCounts[contentKey] = existingN + 1;
 
-      var importReason = rowIsDeposit ? 'Deposit / paycheck' : '';
+      var importReason = !rowIsDeposit ? '' : layout === 'card' ? 'Card refund' : 'Deposit / paycheck';
       out.push({
         status: 'import', reason: importReason, note: note, amount: amount, ts: ts, categoryId: catId,
         importRowKey: rowKey, isTransfer: false, include: true,
@@ -6312,8 +6318,7 @@
       row.transferKind = null;
       row.isDeposit = true;
       row.status = 'import';
-      var inc = incomeCategoryIdForDeposit(row.note) || INCOME_CATEGORY_ID;
-      row.categoryId = inc;
+      if (row.layout !== 'card') row.categoryId = INCOME_CATEGORY_ID;
     } else if (mode === 'expense') {
       row.isTransfer = false;
       row.transferKind = null;
@@ -6490,7 +6495,7 @@
     var catId = row.categoryId;
     var html = '<div class="import-cat-chips" data-idx="' + idx + '">';
     var quick = categories.filter(function (c) { return c.id !== INCOME_CATEGORY_ID; }).slice(0, 5);
-    var allowIncome = !!row.isDeposit || catId === INCOME_CATEGORY_ID;
+    var allowIncome = (!!row.isDeposit && row.layout !== 'card') || catId === INCOME_CATEGORY_ID;
     var all = categories.filter(function (c) { return allowIncome || c.id !== INCOME_CATEGORY_ID; });
     var showAll = importCatShowAllIdx === idx;
     var shown = showAll ? all : quick;
@@ -6592,6 +6597,7 @@
       });
     }
 
+    var incomeLabel = pendingImport.layout === 'card' ? 'Refund' : 'Income';
     if ($importReviewToolbar) {
       var showIncomeChip = fCounts.income > 0;
       var tb = '<p class="import-file-meta">' + escHtml(String(pendingImport.rows.length)) + ' rows from '
@@ -6599,11 +6605,11 @@
       tb += '<div class="import-filter-chips" role="tablist">';
       tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'review' ? ' is-active' : '') + '" data-filter="review">Needs review <span class="import-filter-count">' + fCounts.review + '</span></button>';
       tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'transfers' ? ' is-active' : '') + '" data-filter="transfers">Transfers <span class="import-filter-count">' + fCounts.transfers + '</span></button>';
-      if (showIncomeChip) tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'income' ? ' is-active' : '') + '" data-filter="income">Income <span class="import-filter-count">' + fCounts.income + '</span></button>';
+      if (showIncomeChip) tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'income' ? ' is-active' : '') + '" data-filter="income">' + (incomeLabel === 'Refund' ? 'Refunds' : incomeLabel) + ' <span class="import-filter-count">' + fCounts.income + '</span></button>';
       tb += '<button type="button" class="import-filter-chip' + (importReviewFilter === 'all' ? ' is-active' : '') + '" data-filter="all">All <span class="import-filter-count">' + fCounts.all + '</span></button>';
       tb += '</div>';
       tb += '<p class="hint import-filter-hint">Needs review = rows that landed in Other.'
-        + (showIncomeChip ? '' : ' Income is hidden: this file has none.')
+        + (showIncomeChip || incomeLabel === 'Refund' ? '' : ' Income is hidden: this file has none.')
         + (counts.changed + counts.removed ? ' Bank changes apply only if you tap them.' : '') + '</p>';
       $importReviewToolbar.innerHTML = tb;
       $importReviewToolbar.hidden = false;
@@ -6632,15 +6638,15 @@
       listHtml += '<button type="button" class="import-row-hit" data-expand="' + i + '">';
       listHtml += '<span class="import-row-icon">' + iconBadge(cat, 'sm') + '</span>';
       listHtml += '<span class="import-row-main"><span class="import-row-merchant">' + escHtml(r.note || '(no description)') + '</span>';
-      listHtml += '<span class="import-row-meta">' + escHtml(d) + ' \u00B7 ' + escHtml(cat.name) + '</span></span>';
-      listHtml += '<span class="import-row-amt">' + fmtMoneyDisplay(r.amount) + '</span>';
+      listHtml += '<span class="import-row-meta">' + escHtml(d) + ' \u00B7 ' + escHtml(cat.name) + (r.isDeposit && !r.isTransfer ? ' \u00B7 ' + incomeLabel : '') + '</span></span>';
+      listHtml += '<span class="import-row-amt">' + (r.isDeposit && !r.isTransfer ? '+' : '') + fmtMoneyDisplay(r.amount) + '</span>';
       listHtml += '<span class="import-row-chevron" aria-hidden="true">' + (expanded ? '\u2304' : '\u203A') + '</span></button>';
       if (expanded) {
         listHtml += '<div class="import-row-expanded">';
         listHtml += importCategoryChipHTML(r, i);
         listHtml += '<div class="seg-control import-xfer-seg import-xfer-seg--4" role="group" aria-label="Row type" data-idx="' + i + '">';
         listHtml += '<button type="button" class="seg-btn' + (rowMode === 'expense' ? ' is-active' : '') + '" data-mode="expense">Expense</button>';
-        listHtml += '<button type="button" class="seg-btn' + (rowMode === 'income' ? ' is-active' : '') + '" data-mode="income">Income</button>';
+        listHtml += '<button type="button" class="seg-btn' + (rowMode === 'income' ? ' is-active' : '') + '" data-mode="income">' + incomeLabel + '</button>';
         listHtml += '<button type="button" class="seg-btn' + (rowMode === 'paired' ? ' is-active' : '') + '" data-mode="paired">Transfer</button>';
         listHtml += '<button type="button" class="seg-btn' + (rowMode === 'other' ? ' is-active' : '') + '" data-mode="other">Other</button>';
         listHtml += '</div></div>';
@@ -6779,7 +6785,7 @@
     if (r.transferKind) entry.transferKind = r.transferKind;
     if (r.isDeposit) {
       entry.isDeposit = true;
-      var inc = incomeCategoryIdForDeposit(r.note);
+      var inc = r.layout === 'card' ? null : incomeCategoryIdForDeposit(r.note);
       if (inc) entry.categoryId = inc;
     }
     if (r.bankText) entry.bankText = r.bankText;
@@ -10128,7 +10134,6 @@
       return false;
     }
     renderAll();
-    renderSettingsAccounts();
     toast('Renamed to ' + name);
     return true;
   }
@@ -10735,7 +10740,7 @@
     renderTotals();
     renderBackupReminder();
     if (currentTab === 'report') renderReport();
-    if (currentTab === 'settings') buildYearSelect();
+    if (currentTab === 'settings') { buildYearSelect(); renderSettingsAccounts(); }
   }
 
   function refreshCategorySurfacesAfterIcons() {
