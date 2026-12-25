@@ -159,6 +159,7 @@
       balance: balance,
       balanceAsOfMs: balanceAsOfMs(checking),
       cardBalanceOwed: owed,
+      cardStatement: input.cardStatement || null,
       entries: input.entries || [],
       recurringItems: input.recurringItems || [],
       transferPairs: input.transferPairs || [],

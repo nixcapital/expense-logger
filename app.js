@@ -7143,6 +7143,7 @@
       transferPairs: transferPairs,
       overrides: forecastOverrides,
       countedOneOffs: forecastCountedOneOffsList(),
+      cardStatement: getCardStatementInput(),
       cushion: getForecastCushion(),
       chartDays: forecastChartDays,
       maxLookaheadDays: 365,

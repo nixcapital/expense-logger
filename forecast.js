@@ -1517,7 +1517,8 @@
       statementTarget = cardSched;
       schedules.push(cardSched);
       events = events.concat(expandSchedule(cardSched, nowMs, untilMs, input.entries, checkingId));
-    } else {
+    } else if (!unpairedCard) {
+      // Only when no Chase payment was found: the detected autopay is the same bill.
       var cardEst = estimateCardPayment(input.entries, input.transferPairs, checkingId, input.chaseId, nowMs);
       if (cardEst && cardEst.amount > 0) {
         var fallback = {
