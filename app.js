@@ -11019,7 +11019,7 @@
     });
   }
 
-  if (!isViewMode()) window.Touch.rows(function (id) {
+  if (!isViewMode()) window.Gestures.rows(function (id) {
     var ok = softDeleteEntry(id);
     buildYearSelect(true);
     return ok;

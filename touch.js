@@ -163,7 +163,7 @@
     close();
   }, true);
 
-  window.Touch = {
+  window.Gestures = {
     /** `onDelete(id)` deletes one expense and returns false if it could not. */
     rows: function (onDelete) { remove = onDelete; }
   };
