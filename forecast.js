@@ -505,8 +505,21 @@
     return dateMs(o.getFullYear(), o.getMonth(), t.getDate());
   }
 
+  // "Rent" and "ACH DEBIT RENT PAYMENT" are the same bill. Very short names must match exactly.
+  function sameBillName(a, b) {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    var short = a.length < b.length ? a : b;
+    return short.length >= 4 && (short === a ? b : a).indexOf(short) !== -1;
+  }
+
   function entryMatchesScheduleRow(e, schedule) {
     var mk = descriptionKey(e.note || '');
+    if (schedule.recurringId) {
+      if (e.recurringId) return e.recurringId === schedule.recurringId;
+      if (Math.abs(e.amount - schedule.amount) < 0.005) return true;
+      if (!sameBillName(mk, schedule.nameKey)) return false;
+    }
     if (schedule.merchantKey && mk !== schedule.merchantKey) return false;
     var tol = amountToleranceFrac(schedule.amount,
       schedule.scheduleType === 'semiannual' || schedule.scheduleType === 'annual' ? 0.15 : 0.10);
@@ -1478,9 +1491,14 @@
     var checkingId = input.checkingId;
     var schedules = [];
     var events = [];
+    // Rows a recurring item posted belong to that item. Finding them again as a repeating bill
+    // would count the bill twice (or bring back a paused one).
+    var itemIds = {};
+    (input.recurringItems || []).forEach(function (item) { if (item && item.id) itemIds[item.id] = true; });
+    var otherEntries = (input.entries || []).filter(function (e) { return !(e.recurringId && itemIds[e.recurringId]); });
 
     ['inflow', 'outflow', 'transfer-other'].forEach(function (kind) {
-      detectRecurringSchedules(input.entries, {
+      detectRecurringSchedules(otherEntries, {
         checkingId: checkingId,
         sinceMs: addDays(nowMs, -400),
         nowMs: nowMs,
@@ -1494,7 +1512,7 @@
 
     var cardSched = detectCardPaymentSchedule(input.entries, input.transferPairs, checkingId);
     var unpairedCard = null;
-    detectUnpairedTransferSchedules(input.entries, {
+    detectUnpairedTransferSchedules(otherEntries, {
       checkingId: checkingId,
       sinceMs: addDays(nowMs, -400),
       nowMs: nowMs,
@@ -1553,8 +1571,15 @@
         shiftRule: 'next',
         inferenceDetail: 'Recurring expense on day ' + dom,
         lastTs: nowMs,
-        recurringId: item.id
+        recurringId: item.id,
+        nameKey: descriptionKey(item.note || '')
       };
+      // The bank already shows this bill repeating: keep that one, not both.
+      var seen = schedules.some(function (x) {
+        return !x.recurringId && !x.inflow && sameBillName(s.nameKey, x.merchantKey)
+          && Math.abs(x.amount - item.amount) <= amountToleranceFrac(x.amount, 0.10);
+      });
+      if (seen) return;
       schedules.push(s);
       events = events.concat(expandSchedule(s, nowMs, untilMs, input.entries, checkingId));
     });
@@ -1589,7 +1614,7 @@
     events = applyForecastOverrides(events, input.overrides, nowMs);
 
     var daily = input.dailySpend != null ? input.dailySpend
-      : estimateDailySpend(input.entries, checkingId, input.transferPairs, nowMs, schedules);
+      : estimateDailySpend(otherEntries, checkingId, input.transferPairs, nowMs, schedules);
     if (daily > 0) {
       for (var day = 1; day <= (input.maxLookaheadDays || 365); day++) {
         var ts = addDays(nowMs, day);
