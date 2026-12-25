@@ -2927,6 +2927,8 @@ a.settings-row-btn { text-decoration: none; }
   display: block; margin: 0 0 var(--sp-3); padding: var(--sp-3) var(--sp-4);
   border: 2px solid var(--accent); border-radius: var(--radius-input);
 }
+.account-name-field { display: block; margin: var(--sp-4) 0 var(--sp-2); }
+.account-name-field span { display: block; font-size: 13px; color: var(--text-dim); margin-bottom: 4px; }
 .balance-input-label { display: block; font-size: 13px; color: var(--text-dim); margin-bottom: 4px; }
 #balanceAmountInput {
   width: 100%; border: none; background: transparent; font-size: 32px; font-weight: 700;
