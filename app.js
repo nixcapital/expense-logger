@@ -4793,7 +4793,8 @@
       if (!window.IntersectionObserver) return;
       new IntersectionObserver(function (entries) {
         entries.forEach(function (en) {
-          wrap.classList.toggle('compact', !en.isIntersecting);
+          // A hidden screen is not scrolled: its title must be full size when it opens.
+          wrap.classList.toggle('compact', !en.isIntersecting && wrap.offsetHeight > 0);
           updateActivityStickyTop();
         });
       }, { root: null, threshold: 0, rootMargin: '-1px 0px 0px 0px' }).observe(sentinel);
