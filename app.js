@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.13.0';
+  var APP_VERSION = '2.13.1';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -9582,7 +9582,7 @@
 
   function forecastMovedFromHTML(nominalTs, actualTs) {
     if (!nominalTs || nominalTs === actualTs) return '';
-    return '<span class="forecast-up-moved-chip">\uD83D\uDCC5 Moved from ' + escHtml(formatForecastWeekdayDate(nominalTs)) + '</span>';
+    return '<span class="forecast-up-moved-chip">Moved from ' + escHtml(formatForecastWeekdayDate(nominalTs)) + '</span>';
   }
 
   function closeForecastDetailSheet() {
@@ -10143,6 +10143,14 @@
     toast('Skipped this occurrence');
   }
 
+  // The balance itself is on the line above, so the tag only says what is wrong with it.
+  function forecastLowBalanceChipHTML(balance, cushion) {
+    if (balance >= 0 && balance >= cushion) return '';
+    return '<div class="forecast-cushion-chip' + (balance < 0 ? ' is-critical' : '') + '">'
+      + '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 2.2v4M6 8.2h.01" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M2.2 9.2h7.6L10.2 6 6 2.2 1.8 6l.4 3.2z" stroke="currentColor" stroke-width="1"/></svg>'
+      + 'Below ' + (balance < 0 ? '$0' : fmtForecastWhole(cushion)) + '</div>';
+  }
+
   function renderForecastUpcoming(sim, cushion) {
     var list = $('forecastUpcomingList');
     if (!list || !sim) return;
@@ -10216,28 +10224,26 @@
       html += '</div>';
       html += '<div class="forecast-up-amt-col"><div class="' + amtClass + '">' + amtTxt + '</div>';
       html += '<div class="forecast-up-run">\u2192 ' + fmtForecastWhole(u.balanceAfter) + '</div>';
-      if (u.balanceAfter < 0) {
-        html += '<div class="forecast-cushion-chip is-critical"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 2.2v4M6 8.2h.01" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M2.2 9.2h7.6L10.2 6 6 2.2 1.8 6l.4 3.2z" stroke="currentColor" stroke-width="1"/></svg>';
-        html += 'Below $0 \u00B7 ' + fmtForecastWhole(u.balanceAfter) + '</div>';
-      } else if (u.balanceAfter < cushion) {
-        html += '<div class="forecast-cushion-chip"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 2.2v4M6 8.2h.01" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M2.2 9.2h7.6L10.2 6 6 2.2 1.8 6l.4 3.2z" stroke="currentColor" stroke-width="1"/></svg>';
-        html += 'Below ' + fmtForecastWhole(cushion) + ' \u00B7 ' + fmtForecastWhole(u.balanceAfter) + '</div>';
-      }
+      html += forecastLowBalanceChipHTML(u.balanceAfter, cushion);
       html += '</div></button>';
     });
     var peek = sim.peekPastWindow;
     if (peek) {
       html += '<div class="forecast-up-divider"><span>Just past this view</span><span>Day ' + (chartDays + 1) + '</span></div>';
+      var peekKind = peek.kind === 'card-payment' ? 'Card payment' : peek.kind === 'transfer-other' ? 'Transfer' : 'Bills';
       html += '<div class="forecast-up-row forecast-up-row--past">';
       html += '<div class="forecast-up-icon" style="background:#748FFC22;color:#748FFC">';
       html += '<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="2" y="4" width="14" height="10" rx="1.5" stroke="currentColor"/><path d="M2 7h14" stroke="currentColor"/></svg></div>';
       html += '<div><p class="forecast-up-title">' + escHtml(peek.label) + '</p>';
-      html += '<p class="forecast-up-sub">' + formatForecastWeekdayDate(peek.ts) + ' \u00B7 Card payment</p>';
+      html += '<p class="forecast-up-sub">' + formatForecastWeekdayDate(peek.ts) + ' \u00B7 ' + peekKind + '</p>';
       if (peek.nominalTs && peek.nominalTs !== peek.ts) html += forecastMovedFromHTML(peek.nominalTs, peek.ts);
       html += '</div>';
       html += '<div class="forecast-up-amt-col"><div class="forecast-up-amt">' + fmtForecastAmountCents(-peek.amount) + '</div>';
-      var peekBal = peek.balanceAfter != null ? peek.balanceAfter : null;
-      html += '<div class="forecast-cushion-chip is-critical">Below $0 \u00B7 ' + (peekBal != null ? fmtForecastWhole(peekBal) : '\u2014') + '</div></div></div>';
+      if (peek.balanceAfter != null) {
+        html += '<div class="forecast-up-run">\u2192 ' + fmtForecastWhole(peek.balanceAfter) + '</div>'
+          + forecastLowBalanceChipHTML(peek.balanceAfter, cushion);
+      }
+      html += '</div></div>';
     }
     list.innerHTML = html;
     Array.prototype.forEach.call(list.querySelectorAll('[data-forecast-item]'), function (btn) {
