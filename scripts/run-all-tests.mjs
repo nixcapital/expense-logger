@@ -7,7 +7,7 @@
  * --require-all (used by CI) makes "not run" count as a failure.
  */
 import { spawn } from 'child_process';
-import { readdirSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -31,6 +31,17 @@ const queue = ['scripts', 'worker/test']
 if (!queue.length) {
   console.error(`No test script matches "${filter}".`);
   process.exit(1);
+}
+
+// Tests run side by side, so two with the same port would break each other.
+const ports = {};
+for (const file of queue) {
+  const port = (/^const PORT = (\d+)/m.exec(readFileSync(join(ROOT, file), 'utf8')) || [])[1];
+  if (port && ports[port]) {
+    console.error(`${file} and ${ports[port]} both use port ${port}. Give one its own.`);
+    process.exit(1);
+  }
+  if (port) ports[port] = file;
 }
 
 function runOne(file) {

@@ -57,7 +57,7 @@ function restoreDoc(format, id) {
 async function run() {
   await new Promise((r) => server.listen(PORT, r));
   const browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: { width: 428, height: 926 }, acceptDownloads: true });
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 428, height: 926 }, acceptDownloads: true });
   await mockWorker(context);
   // No share sheet in tests: exports fall back to a plain download.
   await context.addInitScript(() => { Object.defineProperty(navigator, 'canShare', { value: undefined }); });
