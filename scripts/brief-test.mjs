@@ -235,6 +235,14 @@ assert.strictEqual(l0.forecast.lowPointDate, FC.dayKey(forecast.lowest.ts));
 assert.strictEqual(l0.forecast.lowPointAmount, Math.round(forecast.lowest.balance * 100) / 100);
 assert.strictEqual(l0.forecast.runwayDays, forecast.daysAway);
 assert.notStrictEqual(l0.forecast.lowPointAmount, Brief.roundToNearest100(forecast.lowest.balance));
+// An entered card statement changes the phone's forecast, so the brief must use it too.
+const statement = { amount: 2900, dueTs: FC.dateMs(2026, 10, 20) };
+const withStatement = FC.runForecast(Object.assign({}, forecastInput, { cardStatement: statement }));
+const briefStatement = Brief.buildAgentBrief(Object.assign({}, input, { level: 'L0', cardStatement: statement }));
+assert.notStrictEqual(withStatement.lowest.balance, forecast.lowest.balance);
+assert.strictEqual(briefStatement.forecast.lowPointDate, FC.dayKey(withStatement.lowest.ts));
+assert.strictEqual(briefStatement.forecast.runwayDays, withStatement.daysAway);
+assert.strictEqual(briefStatement.forecast.lowPointAmount, Math.round(withStatement.lowest.balance * 100) / 100);
 assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(l0.forecast.lowPointDate));
 assert.ok(l0.forecast.runwayDays == null || l0.forecast.runwayDays >= 0);
 

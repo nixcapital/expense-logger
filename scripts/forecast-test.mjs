@@ -731,4 +731,19 @@ assert.strictEqual(below.daysAway, 0);
 assert.strictEqual(runToday(0, []).alreadyBelowZero, false, 'zero is not below zero');
 assert.strictEqual(runToday(0, []).neverRunsOut, true);
 
+console.log('forecast-test: one Chase payment per month (#100, 21)');
+const autopay = [7, 8, 9].map(function (m) {
+  return entry('auto' + m, 400, 'CHASE CREDIT CRD AUTOPAY', ts(2026, m, 5), { isTransfer: true });
+});
+const cardSpend = [entry('cs1', 250, 'Fake Store', ts(2026, 9, 8), { accountId: CHASE })];
+const cardEvents = (list, extra) => FC.buildScheduledEvents(Object.assign({
+  nowMs: nowOct, checkingId: CHECKING, chaseId: CHASE, entries: list, transferPairs: [],
+  recurringItems: [], maxLookaheadDays: 40, dailySpend: 0
+}, extra || {})).events.filter(function (e) { return e.kind === 'card-payment'; });
+const detected = cardEvents(autopay.concat(cardSpend));
+assert.deepStrictEqual(detected.map(function (e) { return e.amount; }), [400], 'detected autopay only, no estimate on top');
+assert.deepStrictEqual(cardEvents(cardSpend).map(function (e) { return e.amount; }), [250], 'nothing detected: the estimate is used');
+const stated = cardEvents(autopay.concat(cardSpend), { cardStatement: { amount: 512.34, dueTs: new Date(2026, 10, 5).getTime() } });
+assert.deepStrictEqual(stated.map(function (e) { return e.amount; }), [512.34], 'an entered statement wins');
+
 console.log('PASS');
