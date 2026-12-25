@@ -64,7 +64,7 @@ try {
   assert.ok((await page.innerText('#donutCenterStack')).includes('$40.00'), 'the refund is not in spending');
 
   await review();
-  assert.match(await page.innerText('#importSummary'), /0 to import[\s\S]*2 duplicates/);
+  assert.match(await page.innerText('#importSummary'), /^0\s+to import\s+2\s+duplicates/);
   await page.click('#importConfirmBtn');
   await page.waitForFunction(() => !document.querySelector('#importModal.show'));
   assert.strictEqual((await entries()).length, 2, 'the same file again adds nothing');
