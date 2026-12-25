@@ -1,6 +1,6 @@
 /**
  * In-app destructive confirms (#95): no window.confirm.
- * Run: node scripts/destructive-confirm-test.mjs   (EL_ROOT if not /workspace)
+ * Run: node scripts/destructive-confirm-test.mjs
  */
 import assert from 'assert';
 import { chromium } from 'playwright';
