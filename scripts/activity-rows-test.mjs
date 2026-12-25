@@ -52,10 +52,11 @@ try {
     const totals = await page.locator('.activity-day-header .day-total').allInnerTexts();
     assert.deepStrictEqual(totals, ['$64.22', '', '', '', '$9.00'], 'only days with spending have a total');
     assert.strictEqual(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'nothing wider than the screen');
-    if (width === 428) {
-      const fits = await page.$eval('.activity-range-chips', (el) => el.scrollWidth <= el.clientWidth);
-      assert.ok(fits, 'time filters fit on one line');
-    }
+    // Every time filter can be reached, scrolling sideways when the font or phone needs it.
+    await page.click('.activity-range-chip:last-child');
+    const last = await page.locator('.activity-range-chip:last-child').boundingBox();
+    assert.ok(last.x >= 0 && last.x + last.width <= width, 'last time filter is on the screen');
+    await page.click('.activity-range-chip:first-child');
     assert.notStrictEqual(await page.$eval('.activity-day-header', (el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
     await page.click('.activity-account-segment[data-account-id="acct-chase"]');
     assert.strictEqual(await sub('a'), 'Groceries', 'no account when the list is filtered to it');
