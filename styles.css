@@ -1,4 +1,4 @@
-/* Expense Logger 2.9.0 — dark-first, iOS-style */
+/* Expense Logger 2.9.1 — dark-first, iOS-style */
 
 :root {
   --bg: #0B0C10;
@@ -61,6 +61,7 @@ html, body {
   font-size: 17px;
   line-height: 1.29;
   -webkit-text-size-adjust: 100%;
+  touch-action: manipulation; /* pinch zoom yes, double-tap zoom no */
   -webkit-font-smoothing: antialiased;
   min-height: 100%;
   overflow-x: clip;
@@ -1807,7 +1808,7 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
   color: var(--text);
 }
 a.settings-row-btn { text-decoration: none; }
-.settings-row .bank-sync-date { width: auto; padding: 8px 10px; font-size: 15px; }
+.settings-row .bank-sync-date { width: auto; padding: 8px 10px; font-size: 16px; }
 .group-action { margin-left: var(--sp-2); }
 .agent-brief-level { padding: var(--sp-3) var(--sp-4); }
 .agent-brief-level .seg-control { display: flex; width: 100%; }
@@ -1859,7 +1860,7 @@ a.settings-row-btn { text-decoration: none; }
   align-items: center;
 }
 .collapsible summary::-webkit-details-marker { display: none; }
-.inline-select { width: auto; font-size: 13px; padding: 6px 28px 6px 10px; }
+.inline-select { width: auto; font-size: 16px; padding: 6px 28px 6px 10px; }
 
 /* Spending Wrapped — story slides (always dark) */
 .wrapped-overlay {
