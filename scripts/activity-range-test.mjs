@@ -121,28 +121,6 @@ function entrySpendingAmount(e) {
   return entryCountsAsSpending(e) ? e.amount : 0;
 }
 
-function inclusiveRangeDayCount(bounds, entriesForSpan) {
-  if (!bounds) return 1;
-  const end = new Date(bounds.endMs);
-  const endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime();
-  let startDay;
-  if (bounds.startMs == null) {
-    let minTs = null;
-    (entriesForSpan || []).forEach((e) => {
-      if (minTs === null || e.ts < minTs) minTs = e.ts;
-    });
-    if (minTs == null) startDay = endDay;
-    else {
-      const md = new Date(minTs);
-      startDay = new Date(md.getFullYear(), md.getMonth(), md.getDate()).getTime();
-    }
-  } else {
-    const sd = new Date(bounds.startMs);
-    startDay = new Date(sd.getFullYear(), sd.getMonth(), sd.getDate()).getTime();
-  }
-  return Math.max(1, Math.round((endDay - startDay) / MS_DAY) + 1);
-}
-
 function sumSpending(list) {
   return list.reduce((s, e) => s + entrySpendingAmount(e), 0);
 }
@@ -166,13 +144,11 @@ function computeActivitySummary(displayItems, bounds) {
       total += it.amount;
     }
   });
-  const days = inclusiveRangeDayCount(bounds, displayItems.map((it) => (it.kind === 'entry' ? it.entry : { ts: it.ts, amount: it.amount })));
   return {
     total,
     expenseCount,
     transferCount,
     count: expenseCount + transferCount,
-    avgPerDay: total / days,
     rangeLabel: formatActivityRangeLabel(bounds)
   };
 }
@@ -238,7 +214,6 @@ assert.strictEqual(summary.total, 100);
 assert.strictEqual(summary.expenseCount, 1);
 assert.strictEqual(summary.transferCount, 1);
 assert.strictEqual(summary.count, 2);
-assert.ok(Math.abs(summary.avgPerDay - 100 / 16) < 0.001);
 
 const allEntries = [
   { kind: 'entry', entry: { ts: tsLocal(2026, 9, 1), amount: 30 }, ts: tsLocal(2026, 9, 1) },
@@ -247,9 +222,4 @@ const allEntries = [
 const allBounds = getActivityRangeBounds('all', nowOct16);
 const allSummary = computeActivitySummary(allEntries, allBounds);
 assert.strictEqual(allSummary.total, 50);
-assert.strictEqual(
-  inclusiveRangeDayCount(allBounds, allEntries.map((it) => it.entry)),
-  Math.round((dayStart(2026, 9, 16) - dayStart(2026, 6, 15)) / MS_DAY) + 1
-);
-
 console.log('activity-range-test: PASS');

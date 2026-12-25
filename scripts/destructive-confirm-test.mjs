@@ -73,7 +73,7 @@ async function run() {
   });
 
   await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => window.ExpenseLoggerTest && window.ExpenseLoggerTest.APP_VERSION === '2.23.0');
+  await page.waitForFunction(() => window.ExpenseLoggerTest && window.ExpenseLoggerTest.APP_VERSION === '2.24.0');
 
   const seedCats = [
     { id: 'groceries', name: 'Groceries', icon: 'shopping-cart', color: '#4dabf7' },
@@ -94,17 +94,6 @@ async function run() {
     }));
   }, { cats: seedCats, ents: seedEntries });
   await page.reload({ waitUntil: 'networkidle' });
-
-  console.log('destructive-confirm-test: delete entry cancel');
-  await page.evaluate(() => window.ExpenseLoggerTest.openEntryEditor('e8'));
-  await page.waitForSelector('#receiptModal.show');
-  await tapOnly(page, '#editDeleteBtn');
-  const stillThere = await page.evaluate(() => {
-    const raw = localStorage.getItem('expenseLogger.entries.v1');
-    const list = JSON.parse(raw || '[]');
-    return list.some((e) => e.id === 'e8' && e.amount === 8);
-  });
-  assert.strictEqual(stillThere, true, '$8 entry survives cancel');
 
   console.log('destructive-confirm-test: delete receipt cancel');
   await page.evaluate(async () => {
@@ -153,14 +142,16 @@ async function run() {
   });
   assert.ok(receiptKept, 'receipt photo survives cancel');
 
-  console.log('destructive-confirm-test: delete entry confirm');
-  await hold(page, '#editDeleteBtn');
+  console.log('destructive-confirm-test: delete entry, one tap and Undo');
+  await page.click('#editDeleteBtn');
   await page.waitForFunction(() => !document.getElementById('receiptModal').classList.contains('show'));
   const gone = await page.evaluate(() => {
     const list = JSON.parse(localStorage.getItem('expenseLogger.entries.v1') || '[]');
-    return list.every((e) => e.id !== 'e8');
+    return list.every((e) => e.id !== 'rcp1');
   });
-  assert.strictEqual(gone, true, 'entry removed after confirm');
+  assert.strictEqual(gone, true, 'entry removed');
+  await page.click('#undoBtn');
+  assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('expenseLogger.entries.v1')).some((e) => e.id === 'rcp1')), 'Undo brings it back');
 
   console.log('destructive-confirm-test: category delete moves all expenses');
   const many = [];

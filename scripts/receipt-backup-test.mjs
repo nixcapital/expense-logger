@@ -73,7 +73,7 @@ async function run() {
   });
   async function deleteFromEditor(id) {
     await page.evaluate((i) => window.ExpenseLoggerTest.openEntryEditor(i), id);
-    await tapTwice(page, '#editDeleteBtn');
+    await page.evaluate(() => document.querySelector('#editDeleteBtn').click());
     await page.waitForFunction((i) => !window.ExpenseLoggerTest.getState().entries.some((e) => e.id === i), id, { timeout: 5000 });
   }
   /** Saves what the app hands to the share sheet; `outcome` is 'ok' or a DOMException name. */
@@ -131,7 +131,7 @@ async function run() {
       };
     }, ENTRIES);
     await page.evaluate(() => window.ExpenseLoggerTest.openEntryEditor('e1'));
-    await tapTwice(page, '#editDeleteBtn');
+    await page.evaluate(() => document.querySelector('#editDeleteBtn').click());
     await page.waitForFunction(() => /not saved/i.test(document.getElementById('toast').textContent), null, { timeout: 5000 });
     assert.strictEqual(await page.evaluate(() => window.ExpenseLoggerTest.getState().entries.length), 2);
     assert.deepStrictEqual(await photos(), ['e1', 'e2']);

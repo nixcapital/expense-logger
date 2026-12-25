@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.23.0';
+  var APP_VERSION = '2.24.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -328,7 +328,6 @@
   var $recurring = $('recurring');
   var $cats = $('cats');
   var $saveBtn = $('saveBtn');
-  var $saveHint = $('saveHint');
   var $receiptBtn = $('receiptBtn');
   var $receiptInput = $('receiptInput');
   var $receiptPreview = $('receiptPreview');
@@ -373,7 +372,6 @@
   var $activitySummaryRange = $('activitySummaryRange');
   var $activitySummaryTotal = $('activitySummaryTotal');
   var $activitySummaryCount = $('activitySummaryCount');
-  var $activitySummaryAvg = $('activitySummaryAvg');
   var $activityAccountSegments = $('activityAccountSegments');
   var $importAccountModal = $('importAccountModal');
   var $importAccountList = $('importAccountList');
@@ -443,7 +441,6 @@
   var $editCategoryMeta = $('editCategoryMeta');
   var $editSheetTitle = $('editSheetTitle');
   var $editTransferInfo = $('editTransferInfo');
-  var $editTransferInfoText = $('editTransferInfoText');
   var $editRememberRow = $('editRememberRow');
   var $editRememberSub = $('editRememberSub');
   var $editRememberImports = $('editRememberImports');
@@ -2171,12 +2168,6 @@
     $amount.style.width = Math.min(10, shown.length + 0.3 - (shown.indexOf('.') === -1 ? 0 : 0.5)) + 'ch';
     var ok = hasAmount && hasCat;
     $saveBtn.disabled = !ok;
-    if ($saveHint) {
-      if (!hasAmount && !hasCat) $saveHint.textContent = 'Enter an amount and pick a category';
-      else if (!hasAmount) $saveHint.textContent = 'Enter an amount';
-      else if (!hasCat) $saveHint.textContent = 'Pick a category';
-      else $saveHint.textContent = '';
-    }
   }
 
   // ---------- Entry row rendering ----------
@@ -2350,28 +2341,6 @@
     return startStr + ' \u2013 ' + endStr + ', ' + end.getFullYear();
   }
 
-  function inclusiveRangeDayCount(bounds, entriesForSpan) {
-    if (!bounds) return 1;
-    var end = new Date(bounds.endMs);
-    var endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime();
-    var startDay;
-    if (bounds.startMs == null) {
-      var minTs = null;
-      (entriesForSpan || []).forEach(function (e) {
-        if (minTs === null || e.ts < minTs) minTs = e.ts;
-      });
-      if (minTs == null) startDay = endDay;
-      else {
-        var md = new Date(minTs);
-        startDay = new Date(md.getFullYear(), md.getMonth(), md.getDate()).getTime();
-      }
-    } else {
-      var sd = new Date(bounds.startMs);
-      startDay = new Date(sd.getFullYear(), sd.getMonth(), sd.getDate()).getTime();
-    }
-    return Math.max(1, Math.round((endDay - startDay) / MS_DAY) + 1);
-  }
-
   function sumSpending(list) {
     return list.reduce(function (s, e) { return s + entrySpendingAmount(e); }, 0);
   }
@@ -2434,15 +2403,11 @@
         total += it.entry.amount;
       }
     });
-    var days = inclusiveRangeDayCount(bounds, displayItems.map(function (it) {
-      return it.kind === 'entry' ? it.entry : { ts: it.ts, amount: it.amount };
-    }));
     return {
       total: total,
       expenseCount: expenseCount,
       transferCount: transferCount,
       count: expenseCount + transferCount,
-      avgPerDay: total / days,
       rangeLabel: formatActivityRangeLabel(bounds)
     };
   }
@@ -2691,7 +2656,7 @@
 
   function updateActivityFilterBtnState() {
     if (!$activityFilterBtn) return;
-    var active = !!($filterCategory && $filterCategory.value)
+    var active = !!getAccount(uiState.activityAccountId) || !!($filterCategory && $filterCategory.value)
       || ($filterType && $filterType.value !== 'all')
       || ($filterSort && $filterSort.value !== 'newest');
     $activityFilterBtn.classList.toggle('is-active', active);
@@ -2709,14 +2674,13 @@
     } else {
       $activitySummaryCount.textContent = summary.expenseCount + ' transaction' + (summary.expenseCount === 1 ? '' : 's');
     }
-    $activitySummaryAvg.innerHTML = 'avg <span class="avg-amt">' + fmtMoneyDisplay(summary.avgPerDay) + '</span>/day';
   }
 
   function renderActivityAccountSegments() {
     if (!$activityAccountSegments) return;
     ensureDefaultAccounts();
     var selected = uiState.activityAccountId || '';
-    var html = '<button type="button" class="activity-account-segment" data-account-id="" aria-pressed="' + (selected ? 'false' : 'true') + '">All accounts</button>';
+    var html = '<button type="button" class="activity-account-segment" data-account-id="" aria-pressed="' + (selected ? 'false' : 'true') + '">All</button>';
     accounts.forEach(function (a) {
       var on = selected === a.id;
       html += '<button type="button" class="activity-account-segment" data-account-id="' + escHtml(a.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">'
@@ -3280,11 +3244,6 @@
     if (idx < 0) idx = months.length - 1;
     var cur = months[idx];
     var label = monthName(new Date(cur.y, cur.m, 1));
-    var withSpend = months.filter(function (mo) { return mo.total > 0; });
-    var avg = 0;
-    if (withSpend.length) {
-      avg = withSpend.reduce(function (s, mo) { return s + mo.total; }, 0) / withSpend.length;
-    }
     var parts = [];
     if (idx > 0) {
       var prev = months[idx - 1].total;
@@ -3304,9 +3263,6 @@
       parts.push(cur.total > 0
         ? 'First month in view — ' + fmtMoneyDisplay(cur.total) + ' total.'
         : 'No spending in ' + label + ' yet.');
-    }
-    if (avg > 0 && withSpend.length > 1) {
-      parts.push('<span class="report-avg-chip">Average month ' + fmtMoneyDisplay(avg) + '</span>');
     }
     return parts.join('');
   }
@@ -4703,6 +4659,8 @@
       var p = parseMonthGroupKey(uiState.activityRange.slice(6));
       chips.push(['month', monthName(new Date(p.y, p.m, 1))]);
     }
+    var acct = getAccount(uiState.activityAccountId);
+    if (acct) chips.push(['account', acct.name]);
     if ($filterCategory.value) chips.push(['category', getCat($filterCategory.value).name]);
     if ($filterType.value !== 'all') chips.push(['type', $filterType.options[$filterType.selectedIndex].text]);
     host.hidden = !chips.length;
@@ -4714,6 +4672,7 @@
 
   function clearActivityFilter(kind) {
     if (kind === 'month') uiState.activityRange = 'this-month';
+    if (kind === 'account') uiState.activityAccountId = '';
     if (kind === 'category') $filterCategory.value = '';
     if (kind === 'type') $filterType.value = 'all';
     saveUI();
@@ -5456,7 +5415,6 @@
     var showXferInfo = editEntryTypeMode === 'transfer' || editEntryTypeMode === 'other';
     if ($editTransferInfo) $editTransferInfo.hidden = !showXferInfo;
     if ($editRememberRow) $editRememberRow.hidden = false;
-    updateEditTransferInfoText();
     updateEditRememberSub();
     $('editSplitField').hidden = editEntryTypeMode !== 'expense';
     if ($editSheetTitle) {
@@ -5464,17 +5422,8 @@
       if (seg) seg.querySelector('[data-edit-type="income"]').textContent = refund ? 'Refund' : 'Income';
       var titles = { expense: 'Edit expense', income: refund ? 'Edit refund' : 'Edit income', transfer: 'Edit transfer', other: 'Edit transfer' };
       $editSheetTitle.textContent = titles[editEntryTypeMode] || 'Edit expense';
+      $editDeleteBtn.textContent = $editSheetTitle.textContent.replace('Edit', 'Delete');
     }
-  }
-
-  function updateEditTransferInfoText() {
-    if (!$editTransferInfoText) return;
-    var amt = parseFloat($editAmount && $editAmount.value);
-    var acct = getAccount($editAccount && $editAccount.value) || getCheckingAccount();
-    var acctName = acct ? acct.name : 'Checking';
-    var amtTxt = !isNaN(amt) && amt > 0 ? fmtMoneyDisplay(amt) : 'this amount';
-    $editTransferInfoText.textContent = 'Money moving between your own accounts. It won\u2019t count as spending in Home, Reports or Wrapped. '
-      + acctName + ' still goes down ' + amtTxt + '.';
   }
 
   function updateEditRememberSub() {
@@ -5789,8 +5738,7 @@
     });
   });
   if ($editSaveBtn) $editSaveBtn.addEventListener('click', saveEntryEdit);
-  holdToConfirm($editDeleteBtn, 1500, deleteEntryFromEditor);
-  if ($editAmount) $editAmount.addEventListener('input', updateEditTransferInfoText);
+  $editDeleteBtn.addEventListener('click', deleteEntryFromEditor);
   if ($editAmount) $editAmount.addEventListener('input', updateEditSplitRest);
   $('editSplitAddBtn').addEventListener('click', function () { addEditSplitRow({}); updateEditSplitRest(); });
   var editTypeSeg = $('editTypeSeg');

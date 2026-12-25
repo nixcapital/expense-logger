@@ -72,7 +72,7 @@ async function run() {
   await check('clears transfer links, ends Undo, and marks the household copy for upload', async () => {
     await fresh({ ...seed, [PAIRS]: [{ id: 'p1', entryIds: ['e1', 'e2'], unlinked: false }], [UNLINK]: ['e1|e2'], [HOUSE]: { role: 'writer', dirty: false } });
     await page.evaluate(() => window.ExpenseLoggerTest.openEntryEditor('e1'));
-    await tapTwice(page, '#editDeleteBtn');
+    await page.evaluate(() => document.querySelector('#editDeleteBtn').click());
     await page.waitForFunction(() => document.getElementById('undoToast').classList.contains('show'));
     await page.evaluate((k) => localStorage.setItem(k, '{"role":"writer","dirty":false}'), HOUSE);
     await clearAll();

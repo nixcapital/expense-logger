@@ -1,4 +1,4 @@
-/* Expense Logger 2.23.0 — dark-first, iOS-style */
+/* Expense Logger 2.24.0 — dark-first, iOS-style */
 
 :root {
   color-scheme: light dark; /* date pickers and menus follow the theme */
@@ -983,15 +983,6 @@ button.legend-row.legend-btn.active { background: color-mix(in srgb, var(--accen
   color: var(--text-dim);
   margin-bottom: var(--sp-1);
 }
-.activity-summary-avg {
-  font-size: 13px;
-  color: var(--text-dim);
-}
-.activity-summary-avg .avg-amt {
-  color: var(--text);
-  font-weight: 600;
-}
-
 .activity-filter-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
 .activity-filter-chip {
   display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px;
@@ -2479,7 +2470,6 @@ button.report-tx-label-text { padding: 0; border: none; background: none; color:
 .report-chart-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
 .report-chart-head .card-title { margin: 0; flex: 1; }
 .report-chart-compare { margin-top: var(--sp-1); min-height: 1.25em; }
-.report-avg-chip { display: block; margin-top: var(--sp-1); color: var(--text-dim); font-size: 13px; }
 .report-chart-scroll {
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
@@ -2617,8 +2607,6 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
   border: none; border-radius: var(--radius-input);
   padding: 10px 18px; font-weight: 700; font-family: inherit; min-height: 44px;
 }
-
-.save-hint { font-size: 13px; color: var(--text-dim); text-align: center; min-height: 1.2em; }
 
 .receipt-preview { width: 56px; height: 56px; border-radius: var(--radius-input); object-fit: cover; }
 .receipt-modal-img { width: 100%; height: min(50vh, 360px); object-fit: contain; border-radius: var(--radius-input); background: var(--raised); }
@@ -3279,17 +3267,6 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
 /* —— 1.9.0 edit / import / forecast QoL —— */
 .edit-cats.cats { margin: 0 0 var(--sp-2); }
 .edit-category-meta { margin-top: 6px; }
-.edit-type-info.callout-info {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 12px;
-  margin-top: 10px;
-  border-radius: var(--radius-input);
-  background: color-mix(in srgb, var(--link) 12%, var(--raised));
-  font-size: 15px;
-  line-height: 1.35;
-}
 .field .edit-remember-row {
   display: flex;
   align-items: center;
@@ -3480,7 +3457,6 @@ html:has(.undo-toast.show) .toast-stack { margin-bottom: 76px; } /* above Undo, 
 }
 @media (prefers-color-scheme: light) {
   .import-filter-chip.is-active { background: #1c1c1e; color: #fff; }
-  .edit-type-info.callout-info { background: #eef3fc; }
   .bulk-recat-prompt { border-color: #c8d8f5; }
   .import-balance-offer { background: #eef8f3; }
 }
