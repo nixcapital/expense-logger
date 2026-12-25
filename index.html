@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.25.0">
-<link rel="stylesheet" href="icon-animations.css?v=2.25.0">
+<link rel="stylesheet" href="styles.css?v=2.26.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.26.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -106,6 +106,11 @@
       <button type="button" class="backup-nudge-dismiss" id="homeBackupNudgeDismiss" aria-label="Dismiss">✕</button>
     </div>
   </div>
+
+  <button type="button" class="card recap-teaser" id="homeSortCard" hidden>
+    <span id="homeSortText"></span>
+    <span class="chevron" aria-hidden="true">›</span>
+  </button>
 
   <button type="button" class="card recap-teaser" id="homeRecapCard" hidden>
     <span id="homeRecapText">Spending Wrapped</span>
@@ -498,13 +503,14 @@
         <button class="settings-row-btn" id="bankSyncPairBtn" type="button">Pair this phone <span class="chevron">›</span></button>
       </div>
       <div id="bankSyncPaired" hidden>
+        <label class="settings-row"><span>Add and update by itself</span><input type="checkbox" class="ios-switch" id="bankSyncAuto"></label>
         <label class="settings-row"><span>Checking rows from</span><input type="date" id="bankSyncCutoverChecking" class="bank-sync-date"></label>
         <label class="settings-row"><span>Chase card rows from</span><input type="date" id="bankSyncCutoverChase" class="bank-sync-date"></label>
       </div>
       <a class="settings-row-btn" id="bankSyncLinkBtn" href="link.html" target="_blank" rel="noopener">Link a bank (opens Safari) <span class="chevron">›</span></a>
       <button class="settings-row-btn danger-text" id="bankSyncDisconnectBtn" type="button" hidden>Hold to disconnect this phone</button>
     </div>
-    <p class="hint inset-hint">You review synced transactions before they are added. Backups leave out the pairing.</p>
+    <p class="hint inset-hint">When this is off, you review each sync before anything is added. Backups leave out the pairing.</p>
   </div>
   </div>
 
@@ -1044,6 +1050,18 @@
   </div>
 </div>
 
+<!-- Bank rows the app could not file by itself -->
+<div class="modal-overlay sheet" id="sortSheet">
+  <div class="modal sheet-modal">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <h3>Sort</h3>
+      <button class="link-btn sheet-header-trailing" id="sortDoneBtn" type="button">Done</button>
+    </div>
+    <div id="sortList"></div>
+  </div>
+</div>
+
 <!-- Activity filters -->
 <div class="modal-overlay sheet" id="activityFilterModal">
   <div class="modal sheet-modal">
@@ -1142,14 +1160,14 @@
   </div>
 </div>
 
-<script src="icon-system.js?v=2.25.0"></script>
-<script src="forecast.js?v=2.25.0"></script>
-<script src="wrapped.js?v=2.25.0"></script>
-<script src="brief.js?v=2.25.0"></script>
-<script src="household-crypto.js?v=2.25.0"></script>
-<script src="motion.js?v=2.25.0"></script>
-<script src="touch.js?v=2.25.0"></script>
-<script src="app.js?v=2.25.0"></script>
+<script src="icon-system.js?v=2.26.0"></script>
+<script src="forecast.js?v=2.26.0"></script>
+<script src="wrapped.js?v=2.26.0"></script>
+<script src="brief.js?v=2.26.0"></script>
+<script src="household-crypto.js?v=2.26.0"></script>
+<script src="motion.js?v=2.26.0"></script>
+<script src="touch.js?v=2.26.0"></script>
+<script src="app.js?v=2.26.0"></script>
 <script>
 (function () {
   'use strict';

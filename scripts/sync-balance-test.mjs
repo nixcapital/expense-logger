@@ -61,7 +61,7 @@ async function run() {
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'networkidle' });
   await page.evaluate(({ worker, token }) => {
-    localStorage.setItem('expenseLogger.sync.v1', JSON.stringify({ workerUrl: worker, deviceToken: token, pairedAt: new Date().toISOString(),
+    localStorage.setItem('expenseLogger.sync.v1', JSON.stringify({ workerUrl: worker, deviceToken: token, pairedAt: new Date().toISOString(), autoAdd: false,
       lastAutoSyncAt: new Date().toISOString() }));
   }, { worker: WORKER, token: TOKEN });
   await page.reload({ waitUntil: 'networkidle' });

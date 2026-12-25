@@ -64,7 +64,7 @@ async function run() {
   await page.evaluate(({ worker, token }) => {
     const T = window.ExpenseLoggerTest;
     const noon = (d) => new Date(d + 'T12:00:00').getTime();
-    localStorage.setItem('expenseLogger.sync.v1', JSON.stringify({ workerUrl: worker, deviceToken: token, pairedAt: new Date().toISOString(),
+    localStorage.setItem('expenseLogger.sync.v1', JSON.stringify({ workerUrl: worker, deviceToken: token, pairedAt: new Date().toISOString(), autoAdd: false,
       lastAutoSyncAt: new Date().toISOString() })); // sync-on-open throttled; this test drives the button
     localStorage.setItem('expenseLogger.entries.v1', JSON.stringify([
       { id: 'e-amt', amount: 12.34, categoryId: 'dining', note: 'Blue Bottle Coffee', ts: noon('2026-10-03'), importSource: 'card',

@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.25.0';
+  var APP_VERSION = '2.26.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -2031,6 +2031,7 @@
     var current = now.getFullYear() * 12 + now.getMonth();
     var rows = [];
     var marks = [];
+    var tagged = [];
 
     recurringItems.forEach(function (rec) {
       var done = recurringPostedThrough(rec, current);
@@ -2043,12 +2044,20 @@
         if (rec.paused) continue; // months it was paused are not posted later
         var already = entries.some(function (e) { return e.recurringId === rec.id && isSameMonth(e.ts, y, m); });
         if (already) continue;
+        var due = new Date(y, m, day, 12, 0, 0, 0).getTime();
+        // The bank's row for this bill is already here: that is this month's.
+        var paid = entries.filter(function (e) {
+          return e.importRowKey && !e.recurringId && !e.isTransfer && !e.isDeposit && daysApart(e.ts, due) <= 4 && tagged.indexOf(e) === -1
+            && (!rec.accountId || !e.accountId || e.accountId === rec.accountId) && closeAmounts(e.amount, rec.amount)
+            && sameMerchant(rec.note || '', (e.note || '') + ' ' + (e.bankText || ''));
+        })[0];
+        if (paid) { paid.recurringId = rec.id; tagged.push(paid); continue; }
         var row = {
           id: uid(),
           amount: rec.amount,
           categoryId: rec.categoryId,
           note: rec.note || '',
-          ts: new Date(y, m, day, 12, 0, 0, 0).getTime(),
+          ts: due,
           recurringId: rec.id
         };
         if (rec.accountId) row.accountId = rec.accountId;
@@ -2057,10 +2066,10 @@
       if (rec.postedThrough !== monthLabel(done)) marks.push({ rec: rec, through: monthLabel(done) });
     });
 
-    if (rows.length) {
+    if (rows.length || tagged.length) {
       var prev = entries;
       entries = entries.concat(rows);
-      if (!saveEntries()) { entries = prev; return; }
+      if (!saveEntries()) { entries = prev; tagged.forEach(function (e) { delete e.recurringId; }); return; }
     }
     if (marks.length) {
       marks.forEach(function (k) { k.rec.postedThrough = k.through; });
@@ -2214,6 +2223,68 @@
     return row;
   }
 
+  // ---------- Sort: bank rows the app could not file by itself ----------
+  function unsortedGroups() {
+    var groups = [];
+    var byKey = {};
+    entries.filter(function (e) { return e.needsCategory; }).sort(function (a, b) { return b.ts - a.ts; }).forEach(function (e) {
+      var key = merchantMatchKey(e.note || e.bankText) || e.id;
+      if (!byKey[key]) groups.push(byKey[key] = { key: key, list: [] });
+      byKey[key].list.push(e);
+    });
+    return groups;
+  }
+
+  function renderSortCard() {
+    var n = entries.filter(function (e) { return e.needsCategory; }).length;
+    $('homeSortCard').hidden = !n || isViewMode();
+    $('homeSortText').textContent = 'Sort ' + n + ' new transaction' + (n === 1 ? '' : 's');
+  }
+
+  function renderSortList() {
+    var chips = categories.filter(function (c) { return c.id !== INCOME_CATEGORY_ID; }).map(function (c) {
+      return '<button type="button" class="import-cat-chip" data-sort-cat="' + escHtml(c.id) + '">' + iconBadge(c, 'xs') + '<span>' + escHtml(c.name) + '</span></button>';
+    }).join('') + '<button type="button" class="import-cat-chip" data-sort-cat="">Not spending</button>';
+    $('sortList').innerHTML = unsortedGroups().map(function (g) {
+      var e = g.list[0];
+      var when = g.list.length > 1 ? g.list.length + ' purchases' : new Date(e.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      var total = g.list.reduce(function (s, x) { return s + x.amount; }, 0);
+      return '<div class="sort-row" data-sort-key="' + escHtml(g.key) + '" role="group" aria-label="' + escHtml(e.note || 'Transaction') + '"><div class="sort-head"><span class="sort-name">' + escHtml(e.note || 'No description')
+        + '</span><span class="sort-amt">' + fmtMoneyDisplay(total) + '</span></div><p class="sort-when">' + escHtml(when) + '</p><div class="import-cat-chips">' + chips + '</div></div>';
+    }).join('');
+    refreshIconObservers($('sortList'));
+  }
+
+  function fileUnsorted(row, catId) {
+    var group = unsortedGroups().filter(function (g) { return g.key === row.dataset.sortKey; })[0];
+    if (!group) return;
+    var before = JSON.parse(JSON.stringify(entries));
+    group.list.forEach(function (e) {
+      delete e.needsCategory;
+      if (catId) e.categoryId = catId;
+      else e.isTransfer = true;
+    });
+    if (!saveEntries()) { entries = before; toast(saveFailedMessage(STORAGE_KEY)); return; }
+    // The next one files itself.
+    if (catId !== 'other') upsertImportRule(group.key, { categoryId: catId, isTransfer: !catId, countAsSpending: !!catId });
+    renderAll();
+    if (currentTab === 'report') renderReport();
+    Motion.collapse(row, function () {
+      renderSortList();
+      if (unsortedGroups().length) return;
+      $('sortSheet').classList.remove('show');
+      toast('All sorted', true);
+    });
+  }
+
+  $('homeSortCard').addEventListener('click', function () { renderSortList(); $('sortSheet').classList.add('show'); });
+  $('sortDoneBtn').addEventListener('click', function () { $('sortSheet').classList.remove('show'); });
+  $('sortSheet').addEventListener('click', function (e) {
+    if (e.target === $('sortSheet')) { $('sortSheet').classList.remove('show'); return; }
+    var chip = e.target.closest('[data-sort-cat]');
+    if (chip) fileUnsorted(chip.closest('.sort-row'), chip.dataset.sortCat);
+  });
+
   /** An empty list says so, with the one thing to do about it. */
   function emptyHTML(text, action, label) {
     return '<div class="empty">' + text + (action && !(isViewMode() && action !== 'clear')
@@ -2239,6 +2310,7 @@
   });
 
   function renderRecent() {
+    renderSortCard();
     var recent = entries.filter(function (e) { return entryCountsAsSpending(e); })
       .sort(function (a, b) { return b.ts - a.ts; }).slice(0, 5);
     $('viewAllBtn').hidden = recent.length === 0;
@@ -2900,6 +2972,7 @@
       entries.forEach(function (e) {
         if (merchantMatchKey(e.note || e.bankText) !== p.merchantKey) return;
         e.categoryId = p.categoryId;
+        delete e.needsCategory;
       });
       upsertImportRule(p.merchantKey, { categoryId: p.categoryId, isTransfer: false, countAsSpending: true });
       pendingBulkRecategorize = null;
@@ -5400,11 +5473,50 @@
     return s;
   }
 
-  function countEntriesWithMerchantKey(key, excludeId) {
+  /** The category a merchant usually gets, from the last five times it was filed. Null when that is not clear. */
+  function categoryLearner() {
+    var seen = null;
+    return function (text) {
+      if (!seen) {
+        seen = {};
+        entries.slice().sort(function (a, b) { return b.ts - a.ts; }).forEach(function (e) {
+          if (e.isTransfer || e.isDeposit || e.needsCategory || e.categoryId === 'other' || (e.splits || []).length) return;
+          var keys = [merchantMatchKey(e.note), merchantMatchKey(e.bankText)];
+          keys.forEach(function (k, i) {
+            if (k.length < 3 || (i && k === keys[0])) return;
+            var list = seen[k] || (seen[k] = []);
+            if (list.length < 5) list.push(e.categoryId);
+          });
+        });
+      }
+      var list = seen[merchantMatchKey(text)] || [];
+      var best = null;
+      var count = {};
+      list.forEach(function (id) { count[id] = (count[id] || 0) + 1; if (!best || count[id] > count[best]) best = id; });
+      return best && count[best] >= list.length * 0.6 && categories.some(function (c) { return c.id === best; }) ? best : null;
+    };
+  }
+
+  // Words that say nothing about who was paid.
+  var PLAIN_WORDS = /^(the|and|for|com|www|inc|llc|store|shop|payment|purchase|debit|credit|card|online|web|ach|pos|autopay|bill|monthly|recurring|subscription)$/;
+  function merchantWords(text) {
+    return normText(text).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 3 && /[a-z]/.test(w) && !PLAIN_WORDS.test(w); });
+  }
+  /** "Netflix" and "NETFLIX.COM 866" are the same merchant; so are "Spotify" and "SPOTIFYUSA". */
+  function sameMerchant(a, b) {
+    var bw = merchantWords(b);
+    return merchantWords(a).some(function (x) {
+      return bw.some(function (y) { return x === y || (Math.min(x.length, y.length) >= 4 && (x.indexOf(y) === 0 || y.indexOf(x) === 0)); });
+    });
+  }
+  function closeAmounts(a, b) { return Math.abs(a - b) <= Math.max(a, b) * 0.25; }
+  function daysApart(a, b) { return Math.abs(startOfDay(a) - startOfDay(b)) / MS_DAY; }
+
+  function countEntriesWithMerchantKey(key, excludeId, catId) {
     if (!key) return 0;
     var n = 0;
     entries.forEach(function (e) {
-      if (excludeId && e.id === excludeId) return;
+      if ((excludeId && e.id === excludeId) || (catId && e.categoryId === catId)) return;
       if (merchantMatchKey(e.note || e.bankText) !== key) return;
       n++;
     });
@@ -5457,6 +5569,18 @@
     }
   }
 
+  /** A corrected category is remembered, unless this merchant is usually filed as it was: then this one is the exception. */
+  var editRememberTouched = false;
+  function rememberByDefault() {
+    if (editRememberTouched || !editEntrySnapshot) return;
+    var key = merchantMatchKey($editNote.value || editEntrySnapshot.bankText);
+    var usual = entries.filter(function (e) {
+      return e.id !== editingEntryId && !e.isTransfer && e.categoryId === editEntrySnapshot.categoryId && merchantMatchKey(e.note || e.bankText) === key;
+    }).length;
+    $editRememberImports.checked = editSelectedCatId !== editEntrySnapshot.categoryId && (usual < 3 || editEntrySnapshot.categoryId === 'other');
+  }
+  $editRememberImports.addEventListener('change', function () { editRememberTouched = true; });
+
   function updateEditRememberSub() {
     if (!$editRememberSub) return;
     var name = String(($editNote && $editNote.value) || editEntrySnapshot && editEntrySnapshot.bankText || '').trim() || 'this merchant';
@@ -5482,6 +5606,7 @@
       btn.addEventListener('click', function () {
         editSelectedCatId = c.id;
         if ($editCategory) $editCategory.value = c.id;
+        rememberByDefault();
         Array.prototype.forEach.call($editCategoryGrid.children, function (el) {
           var on = el.dataset.id === c.id;
           el.classList.toggle('selected', on);
@@ -5574,7 +5699,8 @@
       $editCategoryMeta.hidden = !bankTxt || bankTxt === String(entry.note || '').trim();
       $editCategoryMeta.textContent = 'On your statement: ' + bankTxt;
     }
-    if ($editRememberImports) $editRememberImports.checked = false;
+    editRememberTouched = false;
+    $editRememberImports.checked = false;
 
     // Receipt preview
     $('editReceiptField').hidden = !entry.hasReceipt; // holds the photo's place while it loads
@@ -5648,6 +5774,7 @@
     if (editEntryTypeMode === 'expense' || editEntryTypeMode === 'other' || isRefund) entry.categoryId = catId || original.categoryId;
     if (splits.length) entry.splits = splits;
     else delete entry.splits;
+    delete entry.needsCategory;
     entry.note = $editNote.value.trim();
     entry.ts = fromDateInputValue($editDate.value, entry.ts);
     if ($editAccount) {
@@ -5683,7 +5810,7 @@
     toast('Changes saved', true);
 
     if (editEntryTypeMode === 'expense' && catId && catId !== prevCat && mKey) {
-      var others = countEntriesWithMerchantKey(mKey, savedId);
+      var others = countEntriesWithMerchantKey(mKey, savedId, catId);
       if (others > 0) {
         pendingBulkRecategorize = {
           anchorEntryId: savedId,
@@ -6263,6 +6390,7 @@
     var existingByMatch = buildExistingEntryByMatchKey(accountId, layout, dedupeAgainst);
     var fileRowCounts = {};
     var transferFileCounts = {};
+    var learned = categoryLearner();
     var out = [];
     var acctForImportKey = layout === 'app-export' ? '' : accountId;
     var dateIdx = findCol(headerRow, ['transaction date', 'post date', 'date']);
@@ -6395,6 +6523,7 @@
 
       var catId = appExportCatId || categoryForImportRow(layout, catIdx !== -1 ? cols[catIdx] : '', note);
       if (rule && rule.categoryId && !rule.isTransfer) catId = rule.categoryId;
+      else if (!isTransfer && !rowIsDeposit && layout !== 'app-export') catId = learned(note) || catId;
       if (rowIsDeposit && layout === 'bank' && !isTransfer) {
         var depCatId = incomeCategoryIdForDeposit(note);
         if (depCatId) catId = depCatId;
@@ -7790,6 +7919,7 @@
     if ($bankSyncPairForm) $bankSyncPairForm.hidden = !!s;
     if ($bankSyncDisconnectBtn) $bankSyncDisconnectBtn.hidden = !s;
     if ($('bankSyncPaired')) $('bankSyncPaired').hidden = !s;
+    $('bankSyncAuto').checked = !s || s.autoAdd !== false;
     var onMain = !!s && !isViewMode();
     if ($('bankSyncNowBtn')) $('bankSyncNowBtn').hidden = !onMain;
     if ($('settingsSyncGroup')) $('settingsSyncGroup').hidden = !onMain;
@@ -7885,8 +8015,23 @@
     GENERAL_SERVICES_INSURANCE: 'bills', ENTERTAINMENT: 'fun'
   };
 
+  // Categories the user made: matched by name.
+  var PLAID_NAME_HINTS = [
+    [/COFFEE/, /coffee/i], [/PET_SUPPLIES|VETERINARY/, /\bpets?\b|\bdogs?\b|\bcats?\b/i], [/TV_AND_MOVIES|MUSIC_AND_AUDIO/, /subscri|stream/i],
+    [/GYMS_AND_FITNESS/, /gym|fitness/i], [/DONATIONS|GIFTS/, /gift|donat|charit/i], [/EDUCATION|STUDENT_LOAN/, /school|educat|tuition/i],
+    [/CHILDCARE/, /kid|child|baby/i], [/AUTOMOTIVE|CAR_PAYMENT/, /\bcars?\b|\bauto/i], [/^TRAVEL/, /travel|trip|vacation/i], [/^MEDICAL/, /health|medical|doctor/i],
+    [/^PERSONAL_CARE/, /personal|beauty|hair|self/i], [/^TRANSPORTATION/, /transport|transit|commut/i], [/^HOME_IMPROVEMENT/, /\bhome\b|house/i],
+    [/CLOTHING/, /cloth/i], [/^GENERAL_MERCHANDISE/, /shopping/i], [/^RENT_AND_UTILITIES_RENT|MORTGAGE/, /\brent\b|mortgage|housing/i], [/^RENT_AND_UTILITIES/, /utilit/i]
+  ];
+
   function plaidCategoryHint(pfc) {
     if (!pfc) return null;
+    var says = [pfc.detailed || '', pfc.primary || ''];
+    for (var i = 0; i < PLAID_NAME_HINTS.length; i++) {
+      var h = PLAID_NAME_HINTS[i];
+      if (!h[0].test(says[0]) && !h[0].test(says[1])) continue;
+      for (var j = 0; j < categories.length; j++) if (h[1].test(categories[j].name)) return categories[j].id;
+    }
     var id = PLAID_CATEGORY_HINTS[pfc.detailed] || PLAID_CATEGORY_HINTS[pfc.primary] || null;
     return id && categories.some(function (c) { return c.id === id; }) ? id : null;
   }
@@ -7905,11 +8050,9 @@
     return r;
   }
 
-  function buildPlaidImports(pull, accountMap) {
+  function buildPlaidImports(pull, accountMap, auto) {
     var groups = {};
     var dropped = 0;
-    var modifiedIds = {};
-    (pull.modified || []).forEach(function (t) { if (t) modifiedIds[t.transaction_id] = true; });
     var txns = (pull.added || []).concat(pull.modified || []);
     for (var i = 0; i < txns.length; i++) {
       var t = txns[i];
@@ -7933,25 +8076,7 @@
       g.extra.push(markBankChange({ importRowKey: had.importRowKey, layout: g.layout }, 'removed', had, null));
     });
     var imports = [];
-    var balanceByAccount = {};
-    var pendingByAccount = {};
-    (pull.accounts || []).forEach(function (a) {
-      if (a && a.account_id && typeof a.current === 'number' && isFinite(a.current)) balanceByAccount[a.account_id] = a.current;
-      if (a && a.account_id) pendingByAccount[a.account_id] = a.pendingTotal;
-    });
-    var offerForAccount = function (appId) {
-      var plaidId = Object.keys(accountMap).filter(function (k) { return accountMap[k] === appId; })[0];
-      if (!plaidId || balanceByAccount[plaidId] == null) return null;
-      // The bank's balance leaves out pending charges, which post later with an earlier date and
-      // would never be counted. Add them so the anchor matches the bank's app. If the Worker
-      // could not say what is pending, offer nothing rather than a number that drifts low.
-      var pending = 0;
-      if (appId === DEFAULT_ACCOUNT_CHASE || (getAccount(appId) || {}).type === 'credit_card') {
-        pending = pendingByAccount[plaidId];
-        if (typeof pending !== 'number' || !isFinite(pending)) return null;
-      }
-      return { amount: Math.round((balanceByAccount[plaidId] + pending) * 100) / 100, ts: startOfDay(Date.now()), source: 'plaid' };
-    };
+    var learned = categoryLearner();
     Object.keys(groups).forEach(function (id) {
       var g = groups[id];
       var header = g.layout === 'bank' ? ['Date', 'Description', 'Debit', 'Credit'] : ['Transaction Date', 'Description', 'Type', 'Amount'];
@@ -7980,15 +8105,14 @@
           var differs = function (from) {
             return Math.round(next.amount * 100) !== Math.round(from.amount * 100) || dayKey(next.ts) !== dayKey(from.ts);
           };
-          // A row that was only sent again counts as changed if the bank's own version moved,
-          // not because the user edited the entry here.
-          if (differs(had) && (modifiedIds[t.transaction_id] || differs(had.importDedupeSnapshot || had))) {
+          // It changed only if the bank's own version moved, not because the user edited the entry here.
+          if (differs(had) && differs(had.importDedupeSnapshot || had)) {
             markBankChange(r, 'changed', had, next);
             return;
           }
         }
         if (r.status === 'import' && !r.isDeposit && (r.categoryId || 'other') === 'other' && !findImportRule(r.dedupeNote || r.note)) {
-          var hint = plaidCategoryHint(t.personal_finance_category);
+          var hint = learned(r.note) || plaidCategoryHint(t.personal_finance_category);
           if (hint) r.categoryId = r.suggestedCategoryId = r.initialCategoryId = hint;
         }
         if (!had && (r.status === 'import' || r.status === 'transfer') && twins[r.contentKey] > 0) {
@@ -8008,10 +8132,155 @@
       var hasNew = rows.some(function (r) { return r.status === 'import' || r.status === 'transfer' || importRowIsBankChange(r); });
       if (hasNew) {
         imports.push({ batchId: batchId, rows: rows, fileName: 'Bank sync \u00B7 ' + g.acct.name, layout: g.layout,
-          accountId: id, balanceOffer: offerForAccount(id), useBalanceOffer: false, plaidSync: true });
+          accountId: id, balanceOffer: auto ? null : bankBalanceOffer(pull, accountMap, id), useBalanceOffer: false, plaidSync: true });
       }
     });
     return { imports: imports, dropped: dropped };
+  }
+
+  /** What the bank says an account holds (or, for a card, what is owed), or null when it did not say. */
+  function bankBalanceOffer(pull, accountMap, appId) {
+    var balanceByAccount = {};
+    var pendingByAccount = {};
+    (pull.accounts || []).forEach(function (a) {
+      if (a && a.account_id && typeof a.current === 'number' && isFinite(a.current)) balanceByAccount[a.account_id] = a.current;
+      if (a && a.account_id) pendingByAccount[a.account_id] = a.pendingTotal;
+    });
+    var plaidId = Object.keys(accountMap).filter(function (k) { return accountMap[k] === appId; })[0];
+    if (!plaidId || balanceByAccount[plaidId] == null) return null;
+    // The bank's balance leaves out pending charges, which post later with an earlier date and
+    // would never be counted. Add them so the anchor matches the bank's app. If the Worker
+    // could not say what is pending, offer nothing rather than a number that drifts low.
+    var pending = 0;
+    if (appId === DEFAULT_ACCOUNT_CHASE || (getAccount(appId) || {}).type === 'credit_card') {
+      pending = pendingByAccount[plaidId];
+      if (typeof pending !== 'number' || !isFinite(pending)) return null;
+    }
+    return { amount: Math.round((balanceByAccount[plaidId] + pending) * 100) / 100, ts: startOfDay(Date.now()), source: 'plaid' };
+  }
+
+  /** The accounts' balances follow the bank. False when they could not be saved. */
+  function applyBankBalances(pull, accountMap) {
+    if (storageGuard.accounts) return false;
+    var before = accounts;
+    var changed = false;
+    accounts = accounts.map(function (a) {
+      var offer = bankBalanceOffer(pull, accountMap, a.id);
+      var asOf = offer && dayKey(offer.ts);
+      if (!offer || (a.currentBalance === offer.amount && a.balanceAsOf === asOf)) return a;
+      changed = true;
+      var next = Object.assign({}, a, { currentBalance: offer.amount, balanceAsOf: asOf });
+      if (a.type === 'credit_card' && hasCardBalanceAnchor(a) && a.currentBalance !== offer.amount) next.balanceHistory = { amount: a.currentBalance, asOf: a.balanceAsOf };
+      return next;
+    });
+    if (!changed) return true;
+    if (!saveAccounts()) { accounts = before; return false; }
+    renderAll();
+    return true;
+  }
+
+  /** The user has not changed the amount or the date since the bank sent it. */
+  function isAsBankSentIt(e) {
+    var was = e.importDedupeSnapshot;
+    return !!was && Math.round(was.amount * 100) === Math.round(e.amount * 100) && dayKey(was.ts) === dayKey(e.ts) && !(e.splits || []).length;
+  }
+
+  /** One entry for one purchase: the bank row takes over the entry that was typed in or posted as recurring. */
+  function joinBankRow(e, r, batchId, accountId) {
+    if (e.recurringId) e.amount = r.amount; // the real bill, not the usual amount
+    e.accountId = e.accountId || accountId;
+    e.importRowKey = r.importRowKey;
+    e.importBatchId = batchId;
+    e.importSource = importSourceKind(r.layout);
+    e.typeVal = r.typeVal || '';
+    if (r.bankText) e.bankText = r.bankText;
+    e.importDedupeSnapshot = { ts: r.ts, amount: r.amount, note: r.dedupeNote || r.note || '', categoryId: r.categoryId, accountId: accountId, sign: importRowSignFromRow(r) };
+  }
+
+  /** Pairs new bank rows with entries that were typed in or posted as recurring: same merchant first, then same amount. */
+  function matchTypedEntries(rows, accountId) {
+    var open = entries.filter(function (e) {
+      return !e.importRowKey && !e.isTransfer && !e.isDeposit && !e.excluded && (!e.accountId || e.accountId === accountId);
+    });
+    var pairs = [];
+    [true, false].forEach(function (byName) {
+      rows.forEach(function (r) {
+        if (r.status !== 'import' || r.isDeposit || r.joined) return;
+        var best = null;
+        open.forEach(function (e) {
+          var days = daysApart(e.ts, r.ts);
+          var exact = Math.round(e.amount * 100) === Math.round(r.amount * 100);
+          if (days > 4 || (best && days >= daysApart(best.ts, r.ts))) return;
+          var name = sameMerchant(e.note || '', r.note + ' ' + (r.bankText || ''));
+          if (byName ? name && (exact || (e.recurringId && closeAmounts(e.amount, r.amount))) : exact && e.accountId) best = e;
+        });
+        if (!best) return;
+        open.splice(open.indexOf(best), 1);
+        r.joined = true;
+        pairs.push({ entry: best, row: r });
+      });
+    });
+    return pairs;
+  }
+
+  /**
+   * Saves what the bank is sure of and leaves the rest for the review: possible repeats, removed rows, and
+   * changes to something the user edited. The first rows of an account are always reviewed.
+   * Returns { added, updated, left }, or null when it could not be saved.
+   */
+  function settleBankImports(imports) {
+    var snap = {
+      entries: JSON.parse(JSON.stringify(entries)), accounts: JSON.parse(JSON.stringify(accounts)),
+      importRules: JSON.parse(JSON.stringify(importRules)), importAccountPrefs: JSON.parse(JSON.stringify(importAccountPrefs))
+    };
+    var done = { added: 0, updated: 0, left: [] };
+    imports.forEach(function (imp) {
+      if (!entries.some(function (e) { return isPlaidEntry(e) && e.accountId === imp.accountId; })) { done.left.push(imp); return; }
+      // The bank gave a saved purchase a new id: the entry stays and takes the id.
+      imp.rows.filter(function (r) { return r.status === 'removed'; }).forEach(function (gone) {
+        var had = entries.filter(function (e) { return e.id === gone.existingEntryId; })[0];
+        var again = had && imp.rows.filter(function (r) {
+          return (r.status === 'repeat' || r.status === 'import') && Math.round(r.amount * 100) === Math.round(had.amount * 100)
+            && daysApart(r.ts, had.ts) <= 5 && sameMerchant(had.note || had.bankText || '', r.note + ' ' + (r.bankText || ''));
+        })[0];
+        if (!again) return;
+        had.importRowKey = again.importRowKey;
+        gone.settled = again.settled = true;
+        done.updated++;
+      });
+      var fresh = imp.rows.filter(function (r) { return !r.settled; });
+      matchTypedEntries(fresh, imp.accountId).forEach(function (p) {
+        joinBankRow(p.entry, p.row, imp.batchId, imp.accountId);
+        p.row.settled = true;
+        done.updated++;
+      });
+      fresh.forEach(function (r) {
+        if (r.settled) return;
+        if (r.status === 'import' || r.status === 'transfer') {
+          pushImportedEntry(r, imp.batchId, imp.accountId);
+          var e = entries[entries.length - 1];
+          if (e.categoryId === 'other' && !e.isTransfer && !e.isDeposit) e.needsCategory = true;
+          done.added++;
+        } else if (r.status === 'duplicate') {
+          if (r.existingEntryId) backfillEntryAccount(r.existingEntryId, imp.accountId);
+        } else if (r.status === 'changed' && isAsBankSentIt(entries.filter(function (x) { return x.id === r.existingEntryId; })[0] || {})) {
+          applyBankChange(r);
+          done.updated++;
+        } else return;
+        r.settled = true;
+      });
+      imp.rows = imp.rows.filter(function (r) { return !r.settled; });
+      if (imp.rows.some(importRowIsBankChange)) done.left.push(imp);
+    });
+    if (!done.added && !done.updated) return done;
+    if (!saveEntries()) { restoreImportCommitSnapshot(snap); return null; }
+    saveCategories();
+    autoPairTransfers();
+    renderAll();
+    rebuildFilterDropdowns();
+    buildYearSelect(true);
+    renderReport();
+    return done;
   }
 
   function nextPlaidReview() {
@@ -8032,6 +8301,7 @@
     if (!run || !s) return Promise.resolve(false);
     return workerRequest(s.workerUrl, '/ack', 'POST', 'Bearer ' + s.deviceToken, { batchId: run.batchId }).then(function (r) {
       var note = run.dropped ? ' (' + run.dropped + ' before the start date skipped)' : '';
+      if (run.added) { toast('Added ' + run.added + ' from your bank', true); return r.status === 200; }
       if (run.quiet && !run.reviewed) return r.status === 200; // sync on open: nothing new, stay quiet
       if (r.status === 200 && run.failed) toast((run.reviewed ? 'Bank sync done' : 'Nothing new') + ', but ' + run.failed + ' could not sync' + note);
       else if (r.status === 200) { if (!run.reviewed || note) toast((run.reviewed ? 'Bank sync done' : 'Nothing new from the bank') + note); }
@@ -8072,6 +8342,8 @@
       try { localStorage.setItem(SYNC_KEY, JSON.stringify(s)); } catch (e) {}
       renderBankSyncStatus();
       var failed = s.failedLabels.join(' and ');
+      var auto = s.autoAdd !== false && !isViewMode();
+      if (auto) applyBankBalances(d, map);
       if (s.needsReconnect.length) toast('Bank needs to be reconnected. See Settings, Bank sync');
       if (!d.batchId) {
         if (failed) say(failed + ' could not sync. Try again later.');
@@ -8079,9 +8351,16 @@
         return !failed;
       }
       if (plaidSyncRun || pendingImport) return false; // a review opened while we waited
-      var plan = buildPlaidImports(d, map);
+      var plan = buildPlaidImports(d, map, auto);
       if (plan.error) { say(plan.error); return false; }
-      plaidSyncRun = { batchId: d.batchId, queue: plan.imports, dropped: plan.dropped, quiet: quiet, failed: failed };
+      var added = 0;
+      if (auto && plan.imports.length && !storageGuard.entries && !storageGuard.categories) {
+        var done = settleBankImports(plan.imports);
+        if (!done) { toast('Bank rows not saved. Storage is full or blocked.'); return false; }
+        plan.imports = done.left;
+        added = done.added;
+      }
+      plaidSyncRun = { added: added, batchId: d.batchId, queue: plan.imports, dropped: plan.dropped, quiet: quiet, failed: failed };
       nextPlaidReview();
       return true;
     });
@@ -8101,6 +8380,22 @@
     try { localStorage.setItem(SYNC_KEY, JSON.stringify(s)); } catch (e) { return Promise.resolve(false); }
     return syncBankNow(true).catch(function () { return false; });
   }
+
+  $('bankSyncAuto').addEventListener('change', function () {
+    var s = loadSyncState();
+    if (!s) return;
+    s.autoAdd = $('bankSyncAuto').checked;
+    try { localStorage.setItem(SYNC_KEY, JSON.stringify(s)); } catch (e) { toast('Not saved. Storage is full or blocked.'); }
+  });
+
+  // Back to the app: sync if it has been a while. On a new day start fresh, so the month, recurring
+  // bills and any app update are current.
+  var openedOn = dayKey(Date.now());
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return;
+    if (dayKey(Date.now()) !== openedOn && !pendingImport && !document.querySelector('.modal-overlay.show')) { location.reload(); return; }
+    autoSyncBankOnOpen();
+  });
 
   var $bankSyncNowBtn = $('bankSyncNowBtn');
   if ($bankSyncNowBtn) $bankSyncNowBtn.addEventListener('click', function () { Motion.busy($bankSyncNowBtn, syncBankNow(false)); });
