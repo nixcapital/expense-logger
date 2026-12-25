@@ -97,6 +97,23 @@ try {
   for (const id of ['#categoryCard', '#dailyCard', '#viewAllBtn']) {
     assert.ok(await empty.locator(id).isHidden(), id + ' is hidden with no expenses');
   }
+
+  const low = await browser.newPage({ viewport: { width: 428, height: 926 }, serviceWorkers: 'block' });
+  await low.addInitScript((rows) => {
+    localStorage.setItem('expenseLogger.entries.v1', JSON.stringify(rows));
+    localStorage.setItem('expenseLogger.accounts.v1', JSON.stringify([
+      { id: 'acct-checking', name: 'Checking', type: 'bank', color: '#20C997', currentBalance: -50, balanceAsOf: '2026-10-16' }
+    ]));
+  }, [6, 7, 8, 9].map((m) => ({ id: 'rent' + m, amount: 900, categoryId: 'bills', note: 'Fake Rent', ts: at(m, 3), accountId: 'acct-checking' })));
+  await low.clock.setFixedTime(new Date(2026, 9, 16, 15));
+  await low.goto(`http://127.0.0.1:${PORT}/index.html`);
+  await low.waitForSelector('#homeForecastCard:not([hidden])');
+  assert.strictEqual(await low.innerText('#homeForecastDate'), 'Already below zero');
+  assert.ok(await low.locator('#homeForecastKicker').isHidden(), 'no "Money lasts until" above it');
+  await low.click('#homeForecastCard');
+  await low.waitForSelector('#tab-forecast:not([hidden])');
+  assert.ok((await low.innerText('#tab-forecast')).includes('Already below zero'));
+  assert.ok(!/Stays positive|Drops below/.test(await low.innerText('#tab-forecast')));
   console.log('home-screen-test: PASS');
 } finally {
   await browser.close();
