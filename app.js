@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.8.6';
+  var APP_VERSION = '2.9.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var DEFAULT_ACCOUNT_CHECKING = 'acct-checking';
@@ -2241,6 +2241,14 @@
     return { y: parseInt(p[0], 10), m: parseInt(p[1], 10) - 1 };
   }
 
+  // "12.50" and "$12.5" find $12.50; "12" finds any amount from $12.00 to $12.99.
+  function amountMatchesSearch(amount, q) {
+    var typed = q.replace(/[$,\s]/g, '');
+    if (!/^\d+(\.\d{0,2})?$/.test(typed)) return false;
+    var text = Math.abs(amount).toFixed(2);
+    return typed.indexOf('.') === -1 ? text.split('.')[0] === typed : text.indexOf(typed) === 0;
+  }
+
   function getFilteredEntries() {
     var q = ($searchInput.value || '').toLowerCase().trim();
     var catFilter = $filterCategory.value;
@@ -2254,9 +2262,10 @@
 
     if (q) {
       list = list.filter(function (e) {
-        var cat = getCat(e.categoryId);
-        return (e.note && e.note.toLowerCase().indexOf(q) !== -1)
-            || cat.name.toLowerCase().indexOf(q) !== -1;
+        var acct = getAccount(e.accountId);
+        return [e.note, e.bankText, getCat(e.categoryId).name, acct && acct.name].some(function (text) {
+          return text && String(text).toLowerCase().indexOf(q) !== -1;
+        }) || amountMatchesSearch(e.amount, q);
       });
     }
     if (catFilter) list = list.filter(function (e) { return e.categoryId === catFilter; });
