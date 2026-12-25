@@ -1538,7 +1538,7 @@
     }
 
     (input.recurringItems || []).forEach(function (item) {
-      if (!item || !item.amount) return;
+      if (!item || !item.amount || item.paused) return;
       var acct = item.accountId || checkingId;
       if (acct !== checkingId) return;
       var dom = item.dayOfMonth || 1;
