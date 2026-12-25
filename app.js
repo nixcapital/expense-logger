@@ -1351,9 +1351,10 @@
     return true;
   }
 
-  function buildExistingEntryByMatchKey(accountId, layout) {
+  function buildExistingEntryByMatchKey(accountId, layout, only) {
     var map = {};
     entries.forEach(function (e) {
+      if (only && !only(e)) return;
       if (!importEntryMatchesAccount(e, layout, accountId)) return;
       var k = entryImportMatchKey(e, layout, accountId);
       if (!map[k]) map[k] = e;
@@ -6111,10 +6112,16 @@
     return null;
   }
 
-  function buildExistingContentCounts(layout, accountId) {
+  function isPlaidEntry(e) {
+    return typeof e.importRowKey === 'string' && e.importRowKey.indexOf('plaid:') === 0;
+  }
+
+  /** `only` optionally picks which entries count. */
+  function buildExistingContentCounts(layout, accountId, only) {
     var counts = {};
     var srcWanted = importSourceKind(layout);
     entries.forEach(function (e) {
+      if (only && !only(e)) return;
       if (layout !== 'app-export' && e.importSource && e.importSource !== srcWanted) return;
       if (!importEntryMatchesAccount(e, layout, accountId)) return;
       var ck = entryImportContentKey(e, layout, accountId);
@@ -6189,10 +6196,11 @@
     return rows;
   }
 
-  function rowsFromTable(dataRows, headerRow, layout, batchId, accountId) {
+  /** `dedupeAgainst` optionally limits which saved entries can make a row a duplicate. */
+  function rowsFromTable(dataRows, headerRow, layout, batchId, accountId, dedupeAgainst) {
     accountId = accountId || '';
-    var contentCounts = buildExistingContentCounts(layout, accountId);
-    var existingByMatch = buildExistingEntryByMatchKey(accountId, layout);
+    var contentCounts = buildExistingContentCounts(layout, accountId, dedupeAgainst);
+    var existingByMatch = buildExistingEntryByMatchKey(accountId, layout, dedupeAgainst);
     var fileRowCounts = {};
     var transferFileCounts = {};
     var out = [];
@@ -6403,7 +6411,7 @@
   }
 
   function summarizeImportRows(rows) {
-    var counts = { import: 0, duplicate: 0, transfer: 0, credit: 0, pending: 0, unreadable: 0, changed: 0, removed: 0 };
+    var counts = { import: 0, duplicate: 0, transfer: 0, credit: 0, pending: 0, unreadable: 0, changed: 0, removed: 0, repeat: 0 };
     rows.forEach(function (r) { if (counts[r.status] != null) counts[r.status]++; });
     return counts;
   }
@@ -6543,7 +6551,7 @@
   }
 
   function importRowIsBankChange(r) {
-    return !!r && (r.status === 'changed' || r.status === 'removed');
+    return !!r && (r.status === 'changed' || r.status === 'removed' || r.status === 'repeat');
   }
 
   function importRowNeedsReview(r) {
@@ -6647,7 +6655,7 @@
     } else {
       meta += ' \u00B7 ' + fmtD(r.ts) + ' \u00B7 ' + fmtMoneyDisplay(r.amount);
     }
-    var label = r.status === 'removed' ? (r.include ? 'Will delete' : 'Delete') : (r.include ? 'Will update' : 'Update');
+    var label = r.status === 'repeat' ? (r.include ? 'Will add' : 'Add') : r.status === 'removed' ? (r.include ? 'Will delete' : 'Delete') : (r.include ? 'Will update' : 'Update');
     return '<div class="import-row import-row--compact import-row--bank-change" data-idx="' + i + '"><div class="import-row-hit">'
       + '<span class="import-row-main"><span class="import-row-merchant">' + escHtml(r.note || '(no description)') + '</span>'
       + '<span class="import-row-meta">' + escHtml(meta) + '</span></span>'
@@ -6702,6 +6710,7 @@
     html += '<div class="import-stat"><strong>' + counts.credit + '</strong><span> credits skipped</span></div>';
     html += '<div class="import-stat"><strong>' + counts.pending + '</strong><span> pending</span></div>';
     html += '<div class="import-stat"><strong>' + counts.unreadable + '</strong><span> unreadable</span></div>';
+    if (counts.repeat) html += '<div class="import-stat"><strong>' + counts.repeat + '</strong><span> possible repeats</span></div>';
     if (counts.changed + counts.removed) html += '<div class="import-stat"><strong>' + (counts.changed + counts.removed) + '</strong><span> bank changes</span></div>';
     html += '</div>';
     html += '<p class="hint">Transfers are payments between your accounts (e.g. card autopay). Toggle per row or change category \u2014 we remember your choices.</p>';
@@ -6729,7 +6738,7 @@
       tb += '</div>';
       tb += '<p class="hint import-filter-hint">Needs review = rows that landed in Other.'
         + (showIncomeChip || incomeLabel === 'Refund' ? '' : ' Income is hidden: this file has none.')
-        + (counts.changed + counts.removed ? ' Bank changes apply only if you tap them.' : '') + '</p>';
+        + (counts.changed + counts.removed + counts.repeat ? ' Bank changes and possible repeats apply only if you tap them.' : '') + '</p>';
       $importReviewToolbar.innerHTML = tb;
       $importReviewToolbar.hidden = false;
       Array.prototype.forEach.call($importReviewToolbar.querySelectorAll('[data-filter]'), function (btn) {
@@ -6969,7 +6978,9 @@
     var bankChanged = 0;
     rows.forEach(function (r) {
       if (importRowIsBankChange(r)) {
-        if (r.include && applyBankChange(r)) bankChanged++;
+        if (r.status === 'repeat') {
+          if (r.include) { pushImportedEntry(r, batchId, accountId); added++; }
+        } else if (r.include && applyBankChange(r)) bankChanged++;
         return;
       }
       if (r.status === 'duplicate') {
@@ -7769,7 +7780,8 @@
     if (s) {
       var host = s.workerUrl.replace(/^https:\/\//, '').split('/')[0];
       var when = s.pairedAt ? new Date(s.pairedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-      $bankSyncStatus.textContent = 'Paired with ' + host + (when ? ' since ' + when : '');
+      $bankSyncStatus.textContent = 'Paired with ' + host + (when ? ' since ' + when : '')
+        + ((s.failedLabels || []).length ? '. ' + s.failedLabels.join(' and ') + ' could not sync last time.' : '');
       if ($bankSyncUrl && !$bankSyncUrl.value) $bankSyncUrl.value = s.workerUrl;
     } else {
       $bankSyncStatus.textContent = 'Not paired';
@@ -7931,6 +7943,8 @@
     }
     var inLedger = {};
     entries.forEach(function (e) { if (e.importRowKey) inLedger[e.importRowKey] = e; });
+    var inPull = {};
+    txns.forEach(function (t) { if (t) inPull['plaid:' + t.transaction_id] = true; });
     (pull.removed || []).forEach(function (x) {
       var had = x && inLedger['plaid:' + x.transaction_id];
       var acct = had && getAccount(had.accountId);
@@ -7962,7 +7976,15 @@
       var g = groups[id];
       var header = g.layout === 'bank' ? ['Date', 'Description', 'Debit', 'Credit'] : ['Transaction Date', 'Description', 'Type', 'Amount'];
       var batchId = 'plaid:' + pull.batchId;
-      var rows = rowsFromTable(g.txns.map(function (t) { return plaidTableRow(t, g.layout); }), header, g.layout, batchId, id);
+      // Bank rows are told apart by their id, so only other entries (CSV, typed in) can make one a duplicate.
+      // New ids go first, so rows already in the ledger don't use up those matches.
+      var isKnown = function (t) { return inLedger['plaid:' + t.transaction_id] ? 1 : 0; };
+      g.txns.sort(function (a, b) { return isKnown(a) - isKnown(b); });
+      var rows = rowsFromTable(g.txns.map(function (t) { return plaidTableRow(t, g.layout); }), header, g.layout, batchId, id,
+        function (e) { return !isPlaidEntry(e); });
+      // Same purchase as a saved bank row that this sync does not mention: a second one, or an old one
+      // with a new id (reconnecting a bank changes every id). Only the user can tell.
+      var twins = buildExistingContentCounts(g.layout, id, function (e) { return isPlaidEntry(e) && !inPull[e.importRowKey]; });
       rows.forEach(function (r, ri) {
         var t = g.txns[ri];
         r.importRowKey = 'plaid:' + t.transaction_id;
@@ -7973,9 +7995,14 @@
           r.bankText = t.original_description || t.name || '';
         }
         var had = inLedger[r.importRowKey];
-        if (had && modifiedIds[t.transaction_id] && r.status !== 'credit' && r.status !== 'unreadable') {
+        if (had && r.status !== 'credit' && r.status !== 'unreadable') {
           var next = { amount: Math.round(Math.abs(Number(t.amount)) * 100) / 100, ts: parseUsDate(plaidTxnDay(t, g.layout)) };
-          if (Math.round(next.amount * 100) !== Math.round(had.amount * 100) || dayKey(next.ts) !== dayKey(had.ts)) {
+          var differs = function (from) {
+            return Math.round(next.amount * 100) !== Math.round(from.amount * 100) || dayKey(next.ts) !== dayKey(from.ts);
+          };
+          // A row that was only sent again counts as changed if the bank's own version moved,
+          // not because the user edited the entry here.
+          if (differs(had) && (modifiedIds[t.transaction_id] || differs(had.importDedupeSnapshot || had))) {
             markBankChange(r, 'changed', had, next);
             return;
           }
@@ -7983,6 +8010,12 @@
         if (r.status === 'import' && !r.isDeposit && (r.categoryId || 'other') === 'other' && !findImportRule(r.dedupeNote || r.note)) {
           var hint = plaidCategoryHint(t.personal_finance_category);
           if (hint) r.categoryId = r.suggestedCategoryId = r.initialCategoryId = hint;
+        }
+        if (!had && (r.status === 'import' || r.status === 'transfer') && twins[r.contentKey] > 0) {
+          twins[r.contentKey]--;
+          r.status = 'repeat';
+          r.include = false;
+          r.reason = 'Same as one already saved. A second purchase?';
         }
         if (had && r.status !== 'duplicate') {
           r.dedupeBaseStatus = r.status === 'transfer' ? 'transfer' : 'import';
@@ -8020,7 +8053,8 @@
     return workerRequest(s.workerUrl, '/ack', 'POST', 'Bearer ' + s.deviceToken, { batchId: run.batchId }).then(function (r) {
       var note = run.dropped ? ' (' + run.dropped + ' before the start date skipped)' : '';
       if (run.quiet && !run.reviewed) return r.status === 200; // sync on open: nothing new, stay quiet
-      if (r.status === 200) { if (!run.reviewed || note) toast((run.reviewed ? 'Bank sync done' : 'Nothing new from the bank') + note); }
+      if (r.status === 200 && run.failed) toast((run.reviewed ? 'Bank sync done' : 'Nothing new') + ', but ' + run.failed + ' could not sync' + note);
+      else if (r.status === 200) { if (!run.reviewed || note) toast((run.reviewed ? 'Bank sync done' : 'Nothing new from the bank') + note); }
       else if (r.status === 409) toast('Saved. More bank rows arrived, sync again');
       else toast('Saved, but the Worker did not confirm. Next sync shows these as duplicates');
       return r.status === 200;
@@ -8053,14 +8087,21 @@
       (d.accounts || []).forEach(function (a) { if (a && a.itemId && a.appAccountId) names[a.itemId] = a.appAccountId === DEFAULT_ACCOUNT_CHASE ? 'Chase card' : 'Checking'; });
       s.itemLabels = names;
       s.needsReconnect.forEach(function (x) { x.label = names[x.itemId] || 'Bank'; });
+      s.failedLabels = (d.errors || []).map(function (x) { return (x && names[x.itemId]) || 'A bank account'; })
+        .filter(function (label, i, all) { return all.indexOf(label) === i; });
       try { localStorage.setItem(SYNC_KEY, JSON.stringify(s)); } catch (e) {}
       renderBankSyncStatus();
+      var failed = s.failedLabels.join(' and ');
       if (s.needsReconnect.length) toast('Bank needs to be reconnected. See Settings, Bank sync');
-      if (!d.batchId) { say('Bank is up to date'); return true; }
+      if (!d.batchId) {
+        if (failed) say(failed + ' could not sync. Try again later.');
+        else if (!s.needsReconnect.length) say('Bank is up to date');
+        return !failed;
+      }
       if (plaidSyncRun || pendingImport) return false; // a review opened while we waited
       var plan = buildPlaidImports(d, map);
       if (plan.error) { say(plan.error); return false; }
-      plaidSyncRun = { batchId: d.batchId, queue: plan.imports, dropped: plan.dropped, quiet: quiet };
+      plaidSyncRun = { batchId: d.batchId, queue: plan.imports, dropped: plan.dropped, quiet: quiet, failed: failed };
       nextPlaidReview();
       return true;
     });
