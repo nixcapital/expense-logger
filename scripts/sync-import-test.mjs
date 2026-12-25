@@ -151,7 +151,7 @@ async function run() {
   pullBatch = 'batch-2';
   await page.click('#bankSyncNowBtn');
   for (let i = 0; i < 40 && acks.length < 2; i++) await page.waitForTimeout(250);
-  await page.waitForTimeout(800);
+  for (let i = 0; i < 40 && acks.length < 2; i++) await page.waitForTimeout(250);
   assert.strictEqual(await page.locator('#importModal.show').count(), 0, 'no review when nothing is new');
   assert.strictEqual((await ledger()).length, after.length, 'second pull adds zero');
   assert.deepStrictEqual(acks, ['batch-1', 'batch-2']);

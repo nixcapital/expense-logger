@@ -87,7 +87,7 @@ async function run() {
   assert.strictEqual(await page.getAttribute('#importBalanceUseBtn', 'aria-pressed'), 'true');
   await page.click('#importConfirmBtn');
   await page.waitForFunction(() => !document.querySelector('#importModal.show'));
-  await page.waitForTimeout(300);
+  for (let i = 0; i < 40 && acks.length < 1; i++) await page.waitForTimeout(250);
   const chase = (await accts())['acct-chase'];
   assert.strictEqual(cents(chase.currentBalance), 98765, 'card owed set from bank');
   assert.strictEqual(chase.balanceAsOf, todayKey, 'anchor is today');
