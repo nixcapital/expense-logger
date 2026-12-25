@@ -229,7 +229,7 @@ const slideCount = await page.evaluate(() => {
 });
 
 for (let i = 0; i < slideCount; i++) {
-  if (i > 0) await page.click('#wrappedTapNext');
+  if (i > 0) await page.keyboard.press('ArrowRight');
   await page.waitForTimeout(700);
   await shot(`slide-${String(i + 1).padStart(2, '0')}-dark.png`, 'dark');
 }
@@ -252,7 +252,7 @@ if (shareB64) {
   }
 }
 
-await page.click('#wrappedDoneBtn');
+await page.click('#wrappedCloseBtn');
 await page.waitForTimeout(300);
 
 await page.addInitScript(() => {

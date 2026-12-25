@@ -43,7 +43,7 @@ try {
   await page.waitForSelector('#app:not([hidden])');
   await page.click('[data-tab="report"]');
 
-  assert.strictEqual(await page.innerText('.report-label'), 'Spent in October 2026');
+  assert.strictEqual(await page.innerText('.report-label'), 'Spent');
   assert.strictEqual(await page.innerText('.report-total'), '$12,485.67');
   assert.match(await page.innerText('.report-chart-compare'), /so far, vs all of September/, 'a month in progress says so');
 

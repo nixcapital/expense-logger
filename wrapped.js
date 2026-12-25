@@ -734,7 +734,7 @@
     }
     if (slides.regulars && slides.regulars.regular) {
       tiles.push({
-        label: 'My regular',
+        label: 'Most visited',
         title: slides.regulars.regular.name,
         sub: slides.regulars.regular.visits + ' visits'
       });
@@ -749,7 +749,7 @@
     }
     if (slides.recurring) {
       tiles.push({
-        label: 'On repeat',
+        label: 'Recurring',
         titleMoney: slides.recurring.total,
         sub: slides.recurring.count + ' charges'
       });
@@ -758,12 +758,12 @@
       tiles.push({
         label: 'Budgets',
         title: slides.budgets.onTrack + ' of ' + slides.budgets.totalCategories,
-        sub: 'on track'
+        sub: 'on budget'
       });
     }
     if (slides.regulars && slides.regulars.fun) {
       tiles.push({
-        label: 'Coffee runs',
+        label: 'Coffee',
         title: String(slides.regulars.fun.count),
         subMoney: slides.regulars.fun.total,
         subSuffix: ' total'
