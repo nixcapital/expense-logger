@@ -25,6 +25,7 @@ await new Promise((r) => server.listen(PORT, r));
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 428, height: 926 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.clock.setFixedTime(new Date(2026, 9, 16, 15));
@@ -61,7 +62,7 @@ try {
   await page.click('#addCancelBtn');
 
   // Edit sheet
-  await page.evaluate(() => document.querySelector('#recentList .activity-row, .recent-row').click());
+  await page.click('.recent-open');
   await page.waitForSelector('#receiptModal.show');
   assert.strictEqual(await page.innerText('#editCategoryMeta'), 'On your statement: FAKE GROCER #12');
   assert.match(await page.innerText('#editRememberSub'), /Fake Grocer.*imports as Groceries/);
