@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.9.1">
-<link rel="stylesheet" href="icon-animations.css?v=2.9.1">
+<link rel="stylesheet" href="styles.css?v=2.10.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.10.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -764,7 +764,7 @@
   <div class="modal sheet-modal chase-card-sheet-modal">
     <div class="sheet-grabber" aria-hidden="true"></div>
     <div class="chase-card-sheet-header">
-      <h3>Chase card</h3>
+      <h3 id="chaseCardSheetTitle">Chase card</h3>
       <button type="button" class="sheet-icon-close" id="chaseCardSheetClose" aria-label="Close">&times;</button>
     </div>
     <div class="chase-card-sheet-scroll" id="chaseCardSheetBody"></div>
@@ -852,6 +852,7 @@
         <p>Use the balance in your bank app. Bank CSV exports don't always include a balance, so this is where your forecast starts.</p>
       </div>
       <p class="balance-sheet-foot" id="balanceSheetFoot"></p>
+      <div id="balanceSheetName"></div>
     </div>
     <div class="balance-sheet-actions">
       <button type="button" class="save-btn" id="balanceSaveBtn">Save balance</button>
@@ -1087,12 +1088,12 @@
     </div>
   </div>
 </div>
-<script src="icon-system.js?v=2.9.1"></script>
-<script src="forecast.js?v=2.9.1"></script>
-<script src="wrapped.js?v=2.9.1"></script>
-<script src="brief.js?v=2.9.1"></script>
-<script src="household-crypto.js?v=2.9.1"></script>
-<script src="app.js?v=2.9.1"></script>
+<script src="icon-system.js?v=2.10.0"></script>
+<script src="forecast.js?v=2.10.0"></script>
+<script src="wrapped.js?v=2.10.0"></script>
+<script src="brief.js?v=2.10.0"></script>
+<script src="household-crypto.js?v=2.10.0"></script>
+<script src="app.js?v=2.10.0"></script>
 <script>
 (function () {
   'use strict';

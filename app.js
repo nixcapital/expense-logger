@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.9.1';
+  var APP_VERSION = '2.10.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var DEFAULT_ACCOUNT_CHECKING = 'acct-checking';
@@ -8768,6 +8768,11 @@
       }
     }
     body.innerHTML = html;
+    var showName = function (a) { $('chaseCardSheetTitle').textContent = a.name; };
+    showName(chase);
+    var nameHost = document.createElement('div');
+    body.appendChild(nameHost);
+    mountAccountNameField(nameHost, chase, showName);
     var setBtn = document.getElementById('chaseCardSetBalanceBtn');
     if (setBtn) setBtn.addEventListener('click', function () {
       closeChaseCardSheet();
@@ -10031,10 +10036,11 @@
     resetBalanceSheetViewportPadding();
     bindBalanceSheetViewport();
     var sheet = $('balanceSheet');
-    var acctRow = $('balanceSheetAccount');
-    if (acctRow) {
-      acctRow.innerHTML = accountMiniIconHTML(acct) + '<div><div class="settings-account-name">' + escHtml(acct.name) + '</div><div class="settings-account-sub">Bank account</div></div>';
-    }
+    var showName = function (a) {
+      $('balanceSheetAccount').innerHTML = accountMiniIconHTML(a) + '<div><div class="settings-account-name">' + escHtml(a.name) + '</div><div class="settings-account-sub">Bank account</div></div>';
+    };
+    showName(acct);
+    mountAccountNameField($('balanceSheetName'), acct, showName);
     var inp = $('balanceAmountInput');
     if (inp) inp.value = typeof acct.currentBalance === 'number' ? fmtMoneyDisplay(acct.currentBalance) : '';
     var asOf = normalizeBalanceAsOfDate(acct.balanceAsOf || localDateStamp());
@@ -10094,6 +10100,33 @@
     toast('Balance saved');
   }
 
+  // Only the name changes. Forecasts, pairs and entries all use the account's id.
+  function renameAccount(id, value) {
+    var acct = getAccount(id);
+    var name = String(value || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    if (!acct || name === acct.name) return true;
+    if (!name) { toast('Enter a name'); return false; }
+    if (!commitAccount(acct, Object.assign({}, acct, { name: name }))) {
+      toast(saveFailedMessage(ACCOUNTS_KEY));
+      return false;
+    }
+    renderAll();
+    renderSettingsAccounts();
+    toast('Renamed to ' + name);
+    return true;
+  }
+
+  function mountAccountNameField(host, acct, onRenamed) {
+    host.innerHTML = '<label class="account-name-field"><span>Account name</span>'
+      + '<input type="text" maxlength="30" autocomplete="off" enterkeyhint="done" value="' + escHtml(acct.name) + '"></label>';
+    var input = host.querySelector('input');
+    input.addEventListener('change', function () {
+      if (renameAccount(acct.id, input.value)) onRenamed(getAccount(acct.id));
+      input.value = getAccount(acct.id).name;
+    });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') input.blur(); });
+  }
+
   function renderSettingsAccounts() {
     var el = $('settingsAccountsList');
     if (!el) return;
@@ -10115,8 +10148,8 @@
         if (checking) sub += ' · paid from ' + checking.name;
         var owed = chaseSnap && chaseSnap.ok ? chaseSnap.owed : null;
         var owedLabel = owed != null
-          ? ('Chase card, balance owed ' + formatCardOwedLabel(owed) + ' as of today')
-          : 'Chase card';
+          ? (a.name + ', balance owed ' + formatCardOwedLabel(owed) + ' as of today')
+          : a.name;
         html += '<button type="button" class="settings-account-row settings-account-row-btn" data-open-chase-card aria-label="' + escHtml(owedLabel) + '">';
         html += '<div class="settings-account-main">' + accountMiniIconHTML(a) + '<div><div class="settings-account-name">' + escHtml(a.name) + '</div>';
         html += '<div class="settings-account-sub">' + escHtml(sub) + '</div></div></div>';
