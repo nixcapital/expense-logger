@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.22.0';
+  var APP_VERSION = '2.23.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -921,15 +921,20 @@
         dismissedWrapped: uiState.dismissedWrapped || {},
         reportChartMonths: uiState.reportChartMonths === 12 ? 12 : 6,
         reportTxSort: uiState.reportTxSort || 'latest',
-        activityRange: normalizeActivityRangeId(uiState.activityRange),
+        activityRange: savedActivityRange(),
         activityAccountId: uiState.activityAccountId || ''
       }));
     } catch (e) {}
   }
   var uiState = { dismissedWrapped: {}, reportChartMonths: 6, reportTxSort: 'latest', activityRange: 'this-month', activityAccountId: '' };
   function normalizeActivityRangeId(id) {
-    if (ACTIVITY_RANGE_IDS.indexOf(id) !== -1) return id;
+    if (ACTIVITY_RANGE_IDS.indexOf(id) !== -1 || /^month-\d{4}-(0[1-9]|1[0-2])$/.test(id)) return id;
     return 'this-month';
+  }
+  /** One month opened from Reports is a look, not a setting: it is not saved. */
+  function savedActivityRange() {
+    var id = normalizeActivityRangeId(uiState.activityRange);
+    return /^month-/.test(id) ? 'this-month' : id;
   }
   function loadUI() {
     try {
@@ -1594,7 +1599,7 @@
       dismissedWrapped: uiState.dismissedWrapped || {},
       reportChartMonths: uiState.reportChartMonths === 12 ? 12 : 6,
       reportTxSort: uiState.reportTxSort || 'latest',
-      activityRange: normalizeActivityRangeId(uiState.activityRange),
+      activityRange: savedActivityRange(),
       activityAccountId: uiState.activityAccountId || ''
     });
     return storage;
@@ -1857,6 +1862,15 @@
       var homeText = $homeBackupNudge.querySelector('[data-backup-nudge-text]');
       if (homeText) homeText.textContent = msg;
     }
+    renderSettingsDot();
+  }
+
+  /** Something in Settings needs you: a bank to reconnect or an overdue backup. */
+  function renderSettingsDot() {
+    var s = loadSyncState();
+    var bank = !!s && !isViewMode() && (s.needsReconnect || []).length > 0;
+    $('settingsTabDot').hidden = !bank && !shouldShowBackupNudge();
+    $('settingsLinkBankValue').classList.toggle('needs-attention', bank);
   }
 
   function dismissBackupNudge() {
@@ -2276,6 +2290,16 @@
         id: id,
         startMs: new Date(ly, lm, 1).getTime(),
         endMs: endOfLocalDay(new Date(ly, lm, lastDay).getTime()),
+        multiMonth: false,
+        label: null
+      };
+    }
+    if (/^month-/.test(id)) {
+      var one = parseMonthGroupKey(id.slice(6));
+      return {
+        id: id,
+        startMs: new Date(one.y, one.m, 1).getTime(),
+        endMs: endOfLocalDay(new Date(one.y, one.m, daysInMonth(one.y, one.m)).getTime()),
         multiMonth: false,
         label: null
       };
@@ -2759,6 +2783,7 @@
   function renderEntries() {
     syncActivityRangeChips();
     renderActivityAccountSegments();
+    renderActivityFilterChips();
     updateActivityFilterBtnState();
     var sort = $filterSort ? $filterSort.value : 'newest';
     var list = getFilteredEntries();
@@ -2889,7 +2914,9 @@
     });
   }
 
+  var transferFromY = 0;
   function closeTransferDetail() {
+    if (!viewingTransferPairId) return;
     viewingTransferPairId = null;
     if ($transferDetailView) $transferDetailView.hidden = true;
     if ($entriesEl) $entriesEl.hidden = false;
@@ -2898,6 +2925,9 @@
     if ($activityAccountSegments) $activityAccountSegments.hidden = false;
     var chips = document.querySelector('.activity-range-chips');
     if (chips) chips.hidden = false;
+    renderActivityFilterChips();
+    window.scrollTo(0, transferFromY);
+    syncScreenTitle($('tab-history'));
   }
 
   function openTransferDetail(pairId) {
@@ -2906,6 +2936,7 @@
       if (transferPairs[i].id === pairId) { pair = transferPairs[i]; break; }
     }
     if (!pair || pair.unlinked) return;
+    if (!viewingTransferPairId) transferFromY = window.scrollY;
     viewingTransferPairId = pairId;
     renderTransferDetail(pair);
     if ($entriesEl) $entriesEl.hidden = true;
@@ -2914,6 +2945,7 @@
     if ($activityAccountSegments) $activityAccountSegments.hidden = true;
     var chips = document.querySelector('.activity-range-chips');
     if (chips) chips.hidden = true;
+    $('activityFilterChips').hidden = true;
     if ($transferDetailView) $transferDetailView.hidden = false;
   }
 
@@ -3466,9 +3498,9 @@
     var day = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     var note = String(e.note || '').trim();
     var text = note ? escHtml(note) + '<span class="report-tx-cat">' + escHtml(entryCategoryNames(e)) + '</span>' : escHtml(entryCategoryNames(e));
-    return '<tr' + (extra ? ' class="report-tx-extra"' : '') + '><td class="report-tx-date">' + day + '</td><td class="report-cat-cell">'
+    return '<tr' + (extra ? ' class="report-tx-extra"' : '') + ' data-report-entry="' + escHtml(e.id) + '"><td class="report-tx-date">' + day + '</td><td class="report-cat-cell">'
       + '<span class="report-tx-label">' + iconBadge(cat, 'xs')
-      + '<span class="report-tx-label-text">' + text + '</span></span></td>'
+      + '<button type="button" class="report-tx-label-text">' + text + '</button></span></td>'
       + '<td class="report-tx-amt">' + fmtMoneyDisplay(e.amount) + '</td></tr>';
   }
 
@@ -3547,6 +3579,10 @@
         }
         return;
       }
+      var catBtn = e.target.closest('[data-report-cat]');
+      if (catBtn) { openReportCategory(catBtn.dataset.reportCat); return; }
+      var txRow = e.target.closest('[data-report-entry]');
+      if (txRow) { openEntryEditor(txRow.dataset.reportEntry); return; }
       if (e.target.closest('#reportTxAllBtn')) {
         reportTxShowAll = true;
         renderReport();
@@ -4641,6 +4677,49 @@
     });
   }
 
+  /** A category on Reports opens its transactions for that month in Activity. */
+  function openReportCategory(catId) {
+    var month = $reportMonth.value || monthGroupKey(Date.now());
+    var today = endOfLocalDay(Date.now());
+    var ahead = entries.some(function (e) { return e.ts > today && monthGroupKey(e.ts) === month; });
+    var prev = new Date();
+    prev.setDate(0);
+    uiState.activityRange = month === monthGroupKey(Date.now()) && !ahead ? 'this-month'
+      : month === monthGroupKey(prev.getTime()) ? 'last-month' : 'month-' + month;
+    uiState.activityAccountId = '';
+    $searchInput.value = '';
+    $filterCategory.value = catId;
+    $filterType.value = 'all';
+    $filterSort.value = 'newest';
+    switchTab('history', true);
+  }
+
+  /** What Activity is narrowed to. Tapping one takes it away. */
+  function renderActivityFilterChips() {
+    var host = $('activityFilterChips');
+    if (!host) return;
+    var chips = [];
+    if (/^month-/.test(uiState.activityRange)) {
+      var p = parseMonthGroupKey(uiState.activityRange.slice(6));
+      chips.push(['month', monthName(new Date(p.y, p.m, 1))]);
+    }
+    if ($filterCategory.value) chips.push(['category', getCat($filterCategory.value).name]);
+    if ($filterType.value !== 'all') chips.push(['type', $filterType.options[$filterType.selectedIndex].text]);
+    host.hidden = !chips.length;
+    host.innerHTML = chips.map(function (c) {
+      return '<button type="button" class="activity-filter-chip" data-clear-filter="' + c[0] + '" aria-label="Remove filter: ' + escHtml(c[1]) + '">'
+        + escHtml(c[1]) + '<span aria-hidden="true">\u00D7</span></button>';
+    }).join('');
+  }
+
+  function clearActivityFilter(kind) {
+    if (kind === 'month') uiState.activityRange = 'this-month';
+    if (kind === 'category') $filterCategory.value = '';
+    if (kind === 'type') $filterType.value = 'all';
+    saveUI();
+    renderEntries();
+  }
+
   function setActivityRange(rangeId) {
     var next = normalizeActivityRangeId(rangeId);
     if (uiState.activityRange === next) return;
@@ -4650,6 +4729,10 @@
   }
 
   function wireActivityFilters() {
+    $('activityFilterChips').addEventListener('click', function (e) {
+      var chip = e.target.closest('[data-clear-filter]');
+      if (chip) clearActivityFilter(chip.dataset.clearFilter);
+    });
     Array.prototype.forEach.call(document.querySelectorAll('.activity-range-chip'), function (btn) {
       btn.addEventListener('click', function () {
         setActivityRange(btn.dataset.activityRange);
@@ -4728,13 +4811,14 @@
       html += '<div class="card" id="reportCategories"><h2 class="card-title">By category</h2>';
       rows.forEach(function (r) {
         var over = r.limit > 0 && r.amt > r.limit;
-        html += '<div class="legend-row report-cat-row"><span class="name">' + iconBadge(r.c, 'sm') + '<span>' + escHtml(r.c.name)
+        html += '<button type="button" class="legend-row legend-btn report-cat-row" data-report-cat="' + escHtml(r.c.id) + '"><span class="name">' + iconBadge(r.c, 'sm') + '<span>' + escHtml(r.c.name)
           + (r.amt > 0 ? '<span class="report-share">' + pctLabel(r.amt, data.total) + '</span>' : '') + '</span></span>'
           + '<span class="amt' + (over ? ' over' : '') + '">' + fmtMoneyDisplay(r.amt)
-          + (r.limit > 0 ? '<span class="legend-limit"> of ' + fmtMoneyDisplay(r.limit) + '</span>' : '') + '</span>'
+          + (r.limit > 0 ? '<span class="legend-limit"> of ' + fmtMoneyDisplay(r.limit) + '</span>' : '')
+          + '<span class="chevron no-print" aria-hidden="true">\u203A</span></span>'
           + (r.limit > 0 ? '<div class="legend-budget-bar"><div class="legend-budget-fill' + (over ? ' over' : '') + '" style="width:'
             + Math.min(100, (r.amt / r.limit) * 100) + '%"></div></div>' : '')
-          + '</div>';
+          + '</button>';
       });
       html += '</div>';
     }
@@ -5279,7 +5363,7 @@
       updateSaveState();
       renderAll();
       closeAddSheet();
-      switchTab(tabBeforeAdd || 'summary');
+      switchTab(tabBeforeAdd || 'summary', true);
       toast('Saved ' + fmtMoneyDisplay(entry.amount), true);
       Motion.pulse(currentTab === 'summary' ? $totalVal.parentNode : currentTab === 'history' ? $activitySummaryTotal : document.querySelector('.report-total'));
       $amount.blur(); $note.blur();
@@ -7485,7 +7569,7 @@
   var $homeBackupNudgeBtn = $('homeBackupNudgeBtn');
   if ($homeBackupNudgeBtn) {
     $homeBackupNudgeBtn.addEventListener('click', function () {
-      switchTab('settings');
+      switchTab('settings', true);
     });
   }
   $('importJsonBtn').addEventListener('click', function () { $('jsonFileInput').click(); });
@@ -7731,6 +7815,7 @@
     if ($('bankSyncNowBtn')) $('bankSyncNowBtn').hidden = !onMain;
     if ($('settingsSyncGroup')) $('settingsSyncGroup').hidden = !onMain;
     renderSettingsValues();
+    renderSettingsDot();
   }
 
   function pairBankSync() {
@@ -8557,8 +8642,25 @@
     renderSettingsValues();
     renderDataMetaLines();
     window.scrollTo(0, target ? 0 : settingsScrollY);
+    if (!target) syncScreenTitle(tab);
     if (target) target.querySelector('.forecast-nav-title').focus({ preventScroll: true });
   }
+
+  // Swiping from the left edge goes back, with the screen you came from underneath.
+  Gestures.back(function () {
+    if (viewingTransferPairId) {
+      return { page: $transferDetailView, y: transferFromY, under: [$entriesEl, $('activitySummaryCard')], go: closeTransferDetail };
+    }
+    if (forecastScreenOpen) return { page: $('tab-forecast'), y: forecastFromY, under: [$('tab-' + currentTab)], go: closeForecastScreen };
+    if (settingsPage && shownTab === 'settings') {
+      var tab = $('tab-settings');
+      return {
+        page: tab.querySelector('.settings-page:not([hidden])'), y: settingsScrollY,
+        under: [$('settingsMain'), tab.querySelector('.screen-header-wrap')], go: function () { showSettingsPage(''); }
+      };
+    }
+    return null;
+  });
 
   if ($('tab-settings')) {
     $('tab-settings').addEventListener('click', function (ev) {
@@ -8707,7 +8809,8 @@
   $tabBar.addEventListener('click', function (e) {
     var btn = e.target.closest('.tab-btn');
     if (!btn) return;
-    switchTab(btn.dataset.tab);
+    // Tapping the tab you are on goes to its top.
+    switchTab(btn.dataset.tab, btn.dataset.tab === shownTab && !forecastScreenOpen);
   });
 
   function openAddSheet() {
@@ -9012,7 +9115,7 @@
     uiState.activityAccountId = chaseId;
     uiState.activityRange = 'all';
     saveUI();
-    switchTab('history');
+    switchTab('history', true);
     renderAll();
   }
 
@@ -9288,10 +9391,13 @@
   }
 
   function closeForecastScreen() {
+    if (!forecastScreenOpen) return;
     forecastScreenOpen = false;
     var fs = $('tab-forecast');
     if (fs) fs.hidden = true;
     if ($('tab-summary')) $('tab-summary').hidden = currentTab !== 'summary';
+    window.scrollTo(0, forecastFromY);
+    syncScreenTitle($('tab-' + currentTab));
   }
 
   /** The range has a switch on two cards; both always show the same choice. */
@@ -9303,7 +9409,9 @@
     if (forecastScreenOpen) renderForecastScreen();
   }
 
+  var forecastFromY = 0;
   function openForecastScreen() {
+    if (!forecastScreenOpen) forecastFromY = window.scrollY;
     forecastScreenOpen = true;
     if ($('tab-summary')) $('tab-summary').hidden = true;
     var fs = $('tab-forecast');
@@ -10431,10 +10539,19 @@
   }
 
   var shownTab = '';
-  function switchTab(tab) {
+  /** A title shrinks once its screen is scrolled; hidden screens miss that, so set it when one opens. */
+  function syncScreenTitle(screen) {
+    var header = screen && screen.querySelector('.screen-header-wrap');
+    if (header) header.classList.toggle('compact', window.scrollY > 8);
+  }
+
+  var tabScroll = {};
+  /** Shows a tab where it was left. `top` starts at the top instead. */
+  function switchTab(tab, top) {
     closeForecastScreen();
     closeOtherTransferSheet();
     closeTransferDetail();
+    if (shownTab) tabScroll[shownTab] = shownTab === 'settings' && settingsPage ? settingsScrollY : window.scrollY;
     if (tab === 'add') {
       if (isViewMode()) { toast('View only'); return; }
       tabBeforeAdd = currentTab === 'add' ? tabBeforeAdd : currentTab;
@@ -10488,13 +10605,12 @@
       showSettingsPage('');
       $versionLine.textContent = 'Version ' + APP_VERSION;
     }
-    window.scrollTo(0, 0);
-    var header = $('tab-' + tab).querySelector('.screen-header-wrap');
-    if (header) header.classList.remove('compact'); // left scrolled last time
+    window.scrollTo(0, top ? 0 : tabScroll[tab] || 0);
+    syncScreenTitle($('tab-' + tab));
     if (changed) Motion.stagger($('tab-' + tab));
   }
 
-  $('viewAllBtn').addEventListener('click', function () { switchTab('history'); });
+  $('viewAllBtn').addEventListener('click', function () { switchTab('history', true); });
   if ($addCancelBtn) $addCancelBtn.addEventListener('click', function () {
     closeAddSheet();
     switchTab(tabBeforeAdd || 'summary');

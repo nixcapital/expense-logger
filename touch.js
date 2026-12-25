@@ -1,5 +1,5 @@
 /**
- * Touch: sheets that follow the finger and rows that swipe to delete. Both do something the
+ * Touch: sheets that follow the finger, rows that swipe to delete, pages that swipe back. All do something the
  * screen can already do another way (tap outside, Delete in the editor), so nothing depends on them.
  */
 (function () {
@@ -163,7 +163,92 @@
     close();
   }, true);
 
+  // ---------- Back, from the left edge ----------
+  var EDGE = 28;
+  var back = null;
+  var findBack = null;
+
+  function startBack() {
+    var b = back.to;
+    var page = b.page;
+    var at = page.getBoundingClientRect();
+    b.wasY = window.scrollY;
+    b.css = page.style.cssText;
+    // A page in the normal flow is lifted out, still where it was, so the screen below can show.
+    if (getComputedStyle(page).position !== 'fixed') {
+      page.style.position = 'fixed';
+      page.style.top = at.top + 'px';
+      page.style.left = at.left + 'px';
+      page.style.width = at.width + 'px';
+      page.style.minHeight = window.innerHeight - at.top + 'px';
+      b.nav = page.querySelector('.forecast-nav');
+      if (b.nav && at.top < 0) b.nav.style.transform = 'translateY(' + -at.top + 'px)';
+    }
+    page.classList.add('is-going-back');
+    b.shown = b.under.filter(function (el) { return el && el.hidden; });
+    b.shown.forEach(function (el) { el.hidden = false; });
+    window.scrollTo(0, b.y);
+  }
+
+  function endBack(e) {
+    var k = back;
+    back = null;
+    if (!k || !k.on) return;
+    var b = k.to;
+    var v = velocity(k.track);
+    var out = e.type === 'touchend' && v > -0.2 && (k.dx > window.innerWidth * 0.35 || (v > 0.4 && k.dx > 24));
+    var ms = window.Motion.reduced() ? 0 : 200;
+    b.page.style.transition = 'transform ' + ms + 'ms ' + EASE;
+    b.page.style.transform = out ? 'translateX(100vw)' : 'none';
+    busy = true;
+    setTimeout(function () {
+      busy = false;
+      if (out) b.go();
+      b.page.style.cssText = b.css;
+      b.page.classList.remove('is-going-back');
+      if (b.nav) b.nav.style.transform = '';
+      if (out) return;
+      b.shown.forEach(function (el) { el.hidden = true; });
+      window.scrollTo(0, b.wasY);
+    }, ms);
+  }
+  var busy = false; // still sliding: a second swipe waits
+
+  document.addEventListener('touchstart', function (e) {
+    back = null;
+    if (busy || !findBack || e.touches.length !== 1 || e.touches[0].clientX > EDGE || document.querySelector('.modal-overlay.show')) return;
+    var to = findBack();
+    if (to) back = { to: to, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, on: false, track: [] };
+  }, { passive: true });
+
+  document.addEventListener('touchmove', function (e) {
+    if (!back) return;
+    var x = e.touches[0].clientX;
+    if (!back.on) {
+      var my = Math.abs(e.touches[0].clientY - back.y);
+      if (my > 8 && my >= x - back.x) { back = null; return; } // scrolling
+      if (x - back.x < 8) return;
+      back.on = true;
+      back.x = x;
+      startBack();
+    }
+    if (e.cancelable) e.preventDefault();
+    back.dx = Math.max(0, x - back.x);
+    back.track.push({ t: e.timeStamp, v: x });
+    back.to.page.style.transition = 'none';
+    back.to.page.style.transform = 'translateX(' + back.dx + 'px)';
+  }, { passive: false });
+  document.addEventListener('touchend', endBack);
+  document.addEventListener('touchcancel', endBack);
+
+  // A sheet's title bar gets its line once something has scrolled under it.
+  document.addEventListener('scroll', function (e) {
+    if (e.target.classList && e.target.classList.contains('modal')) e.target.classList.toggle('is-scrolled', e.target.scrollTop > 4);
+  }, true);
+
   window.Gestures = {
+    /** `find()` gives the open page and what it covers: { page, under, y, go }, or null. */
+    back: function (find) { findBack = find; },
     /** `onDelete(id)` deletes one expense and returns false if it could not. */
     rows: function (onDelete) { remove = onDelete; }
   };

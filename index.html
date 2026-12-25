@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=2.22.0">
-<link rel="stylesheet" href="icon-animations.css?v=2.22.0">
+<link rel="stylesheet" href="styles.css?v=2.23.0">
+<link rel="stylesheet" href="icon-animations.css?v=2.23.0">
 <title>Expense Logger</title>
 </head>
 <body>
@@ -276,6 +276,8 @@
     <button type="button" class="activity-range-chip" data-activity-range="year" aria-pressed="false">Year</button>
     <button type="button" class="activity-range-chip" data-activity-range="all" aria-pressed="false">All</button>
   </div>
+
+  <div class="activity-filter-chips" id="activityFilterChips" role="group" aria-label="Filters in use" hidden></div>
 
   <div class="activity-account-segments" id="activityAccountSegments" role="group" aria-label="Account filter"></div>
 
@@ -586,6 +588,7 @@
   <button class="tab-btn" data-tab="settings" role="tab" aria-selected="false" type="button">
     <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zm9.4 4a7.4 7.4 0 01-.1 1l2 1.5-2 3.5-2.3-1a7.6 7.6 0 01-2.1 1.2l-.3 2.5H9.4l-.3-2.5a7.6 7.6 0 01-2.1-1.2l-2.3 1-2-3.5 2-1.5a7.4 7.4 0 010-2l-2-1.5 2-3.5 2.3 1a7.6 7.6 0 012.1-1.2l.3-2.5h5.2l.3 2.5a7.6 7.6 0 012.1 1.2l2.3-1 2 3.5-2 1.5a7.4 7.4 0 01.1 1z" fill="currentColor"/></svg>
     <span>Settings</span>
+    <span class="tab-dot" id="settingsTabDot" role="img" aria-label="Needs attention" hidden></span>
   </button>
 </nav>
 
@@ -1143,14 +1146,14 @@
   </div>
 </div>
 
-<script src="icon-system.js?v=2.22.0"></script>
-<script src="forecast.js?v=2.22.0"></script>
-<script src="wrapped.js?v=2.22.0"></script>
-<script src="brief.js?v=2.22.0"></script>
-<script src="household-crypto.js?v=2.22.0"></script>
-<script src="motion.js?v=2.22.0"></script>
-<script src="touch.js?v=2.22.0"></script>
-<script src="app.js?v=2.22.0"></script>
+<script src="icon-system.js?v=2.23.0"></script>
+<script src="forecast.js?v=2.23.0"></script>
+<script src="wrapped.js?v=2.23.0"></script>
+<script src="brief.js?v=2.23.0"></script>
+<script src="household-crypto.js?v=2.23.0"></script>
+<script src="motion.js?v=2.23.0"></script>
+<script src="touch.js?v=2.23.0"></script>
+<script src="app.js?v=2.23.0"></script>
 <script>
 (function () {
   'use strict';
