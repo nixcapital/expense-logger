@@ -5,15 +5,16 @@
 import { chromium } from 'playwright';
 import { createServer } from 'http';
 import { readFileSync, existsSync } from 'fs';
-import { join, extname } from 'path';
+import { join, extname, dirname, resolve } from 'path';
+import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import { buildForecastFixture164 } from './forecast-fixture-164.mjs';
 
 const require = createRequire(import.meta.url);
 const FC = require('../forecast.js');
 
-const PORT = 8896;
-const ROOT = '/workspace';
+const PORT = 8972;
+const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml'
