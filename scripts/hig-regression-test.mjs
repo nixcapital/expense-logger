@@ -236,7 +236,7 @@ async function run() {
   const infoBb = await page.locator('#forecastInfoBtn').boundingBox();
   assert.ok(infoBb && infoBb.width >= 44 && infoBb.height >= 44, 'forecast info hit area');
 
-  const navBox = await page.locator('.forecast-nav-row').boundingBox();
+  const navBox = await page.locator('#tab-forecast .forecast-nav-row').boundingBox();
   assert.ok(navBox && navBox.y >= 47, 'forecast nav clears status-bar zone');
 
   const tabBarLabelY = await page.evaluate(() => {
