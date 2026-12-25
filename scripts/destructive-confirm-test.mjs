@@ -81,7 +81,7 @@ async function run() {
   });
 
   await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => window.ExpenseLoggerTest && window.ExpenseLoggerTest.APP_VERSION === '2.17.0');
+  await page.waitForFunction(() => window.ExpenseLoggerTest && window.ExpenseLoggerTest.APP_VERSION === '2.18.0');
 
   const seedCats = [
     { id: 'groceries', name: 'Groceries', icon: 'shopping-cart', color: '#4dabf7' },

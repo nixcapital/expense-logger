@@ -60,7 +60,7 @@
   // Household mirror (plan #66): config and passphrase stay on-device only — never in backups or snapshots.
   var HOUSEHOLD_KEY = 'expenseLogger.household.v1';
   var HOUSEHOLD_PASS_KEY = 'expenseLogger.householdPass.v1';
-  var APP_VERSION = '2.17.0';
+  var APP_VERSION = '2.18.0';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
   var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
@@ -550,6 +550,25 @@
     }
     return { id: id, name: id, emoji: '📦', color: '#adb5bd' };
   }
+  // The screen behind an open sheet steps back (styles.css, .sheet-open), shrinking toward the
+  // middle of what is on screen rather than the middle of a long page.
+  function watchSheets() {
+    var root = document.documentElement;
+    var overlays = document.querySelectorAll('.modal-overlay');
+    var update = function () {
+      var open = Array.prototype.some.call(overlays, function (o) { return o.classList.contains('show'); });
+      if (open && !root.classList.contains('sheet-open')) {
+        root.style.setProperty('--stage-y', (window.scrollY + window.innerHeight / 2) + 'px');
+      }
+      root.classList.toggle('sheet-open', open);
+    };
+    var observer = new MutationObserver(update);
+    Array.prototype.forEach.call(overlays, function (o) { observer.observe(o, { attributes: true, attributeFilter: ['class'] }); });
+    // iOS only shows :active styles once the page listens for touches.
+    document.addEventListener('touchstart', function () {}, { passive: true });
+  }
+  watchSheets();
+
   function toast(msg) {
     $toast.textContent = msg;
     $toast.classList.add('show');
@@ -3640,7 +3659,7 @@
     } else {
       $donutCenterLabel.textContent = 'Total';
       $donutCenterValue.textContent = fmtMoneyDisplay(total);
-      $donutCenterSub.textContent = 'Tap a slice or category';
+      $donutCenterSub.textContent = '';
     }
     layoutDonutCenter();
   }
@@ -9901,8 +9920,6 @@
     if (!result.ok) return;
 
     bindForecastNavScroll();
-    var chip = $('forecastAccountChip');
-    if (chip) chip.innerHTML = accountMiniIconHTML(checking) + '<span>' + escHtml(accountShortName(checking)) + '</span>';
 
     if ($('forecastBalanceVal')) $('forecastBalanceVal').textContent = fmtMoneyDisplay(result.startingBalance);
     if ($('forecastBalanceLabel')) {
@@ -10520,16 +10537,13 @@
     var html = '';
     var checking = getCheckingAccount();
     var chaseSnap = getCardBalanceSnapshot(Date.now());
-    var showFoot = false;
     accounts.forEach(function (a) {
       if (a.type === 'bank') {
-        html += '<div class="settings-account-row">';
+        html += '<button type="button" class="settings-account-row settings-account-row-btn" data-balance-acct="' + escHtml(a.id) + '">';
         html += '<div class="settings-account-main">' + accountMiniIconHTML(a) + '<div><div class="settings-account-name">' + escHtml(a.name) + '</div>';
         html += '<div class="settings-account-sub">Bank account</div></div></div>';
-        html += '<button type="button" class="settings-account-action" data-balance-acct="' + escHtml(a.id) + '">Balance</button>';
-        html += '</div>';
+        html += '<span class="settings-value">Balance</span><span class="chevron" aria-hidden="true">›</span></button>';
       } else if (a.type === 'credit_card') {
-        showFoot = true;
         var sub = 'Credit card';
         if (checking) sub += ' · paid from ' + checking.name;
         var owed = chaseSnap && chaseSnap.ok ? chaseSnap.owed : null;
@@ -10548,12 +10562,7 @@
         html += '<span class="chevron" aria-hidden="true">›</span></button>';
       }
     });
-    if (showFoot) {
-      html += '<p class="settings-accounts-foot">Balance owed is what you owe Chase. Card purchases raise it. A payment from Checking lowers it, and the payment isn&rsquo;t spending.</p>';
-    }
     el.innerHTML = html;
-    var foot = $('settingsAccountsFoot');
-    if (foot) foot.hidden = true;
     Array.prototype.forEach.call(el.querySelectorAll('[data-balance-acct]'), function (btn) {
       btn.addEventListener('click', function () { openBalanceSheet(btn.dataset.balanceAcct); });
     });
