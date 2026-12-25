@@ -86,11 +86,14 @@ async function run() {
   await page.waitForFunction(() => window.ExpenseLoggerTest && window.ExpenseHouseholdCrypto);
 
   await page.click('.tab-btn[data-tab="settings"]');
+  await page.click('[data-settings-open="bank"]');
   await page.fill('#bankSyncUrl', WORKER + '/');
   await page.fill('#bankSyncCode', 'fake-setup-code');
   await page.click('#bankSyncPairBtn');
   await page.waitForFunction((k) => !!localStorage.getItem(k), SYNC_KEY);
 
+  await page.click('.settings-page:not([hidden]) [data-settings-back]');
+  await page.click('[data-settings-open="household"]');
   await page.fill('#householdPassInput', PASS);
   await page.click('#householdPassSaveBtn');
   await page.waitForFunction((k) => !!localStorage.getItem(k), HOUSE_PASS);

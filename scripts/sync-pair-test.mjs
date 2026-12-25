@@ -66,6 +66,7 @@ async function run() {
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'networkidle' });
   await page.click('.tab-btn[data-tab="settings"]');
+  await page.click('[data-settings-open="bank"]');
   assert.strictEqual(await page.locator('#bankSyncStatus').innerText(), 'Not paired');
 
   // Wrong setup code: nothing stored.
@@ -101,6 +102,7 @@ async function run() {
     assert.ok(!text.includes(TOKEN), label + ' must not contain the device token');
   }
   for (const btn of ['#backupDataBtn', '#exportJsonBtn', '#exportBtn']) {
+    if (btn === '#exportJsonBtn') await page.click('[data-settings-open="data"]');
         const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click(btn)]);
     const text = readFileSync(await dl.path(), 'utf8');
     assert.ok(text.length > 0, btn + ' produced a file');
@@ -124,6 +126,9 @@ async function run() {
   assert.strictEqual(JSON.parse(await page.evaluate((k) => localStorage.getItem(k), SYNC_KEY)).deviceToken, TOKEN, 'undo keeps pairing');
 
   // Disconnect calls the Worker with the bearer token and clears the key.
+  await page.click('.tab-btn[data-tab="settings"]');
+  assert.strictEqual(await page.innerText('#settingsLinkBankValue'), 'On');
+  await page.click('[data-settings-open="bank"]');
   await page.click('#bankSyncDisconnectBtn');
   await page.waitForSelector('#destructiveConfirmScrim.show');
   await page.click('#destructiveConfirmConfirmBtn');

@@ -56,6 +56,7 @@ async function boot(page) {
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.getElementById('splashScreen')?.classList.contains('hide'));
   await page.click('[data-tab="settings"]');
+  await page.click('[data-settings-open="categories"]');
 }
 
 async function assertLightUnselectedTiles(page, label) {

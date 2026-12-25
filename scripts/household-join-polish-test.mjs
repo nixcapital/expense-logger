@@ -68,7 +68,7 @@ async function encryptDoc(page, entryId) {
   return page.evaluate(async ({ pass, entryId }) => {
     const doc = {
       backupFormat: 2,
-      appVersion: '2.14.0',
+      appVersion: '2.15.0',
       createdAt: new Date().toISOString(),
       storage: {
         'expenseLogger.entries.v1': JSON.stringify([
@@ -185,6 +185,7 @@ async function assertJoinReplaceConfirmForCustomCategoriesOnly(page) {
     'custom categories count as phone data'
   );
   await page.click('.tab-btn[data-tab="settings"]');
+  await page.click('[data-settings-open="household"]');
   await fillJoinForm(page);
   await page.click('#householdJoinBtn');
   await page.waitForSelector('#householdJoinConfirmSheet.show');
@@ -206,6 +207,7 @@ async function assertFreshPhoneSkipsJoinReplaceConfirm(page) {
   );
   await watchJoinConfirmSheet(page);
   await page.click('.tab-btn[data-tab="settings"]');
+  await page.click('[data-settings-open="household"]');
   await fillJoinForm(page);
   await Promise.all([
     page.waitForNavigation({ waitUntil: 'networkidle' }),
@@ -250,6 +252,7 @@ async function run() {
   await page.waitForFunction(() => window.ExpenseLoggerTest && window.ExpenseHouseholdCrypto);
 
   await page.click('.tab-btn[data-tab="settings"]');
+  await page.click('[data-settings-open="household"]');
   await assertHouseholdSheetStyles(page);
   await assertJoinFieldAccessibleNames(page);
   await assertRestoreFieldAccessibleName(page);
@@ -262,6 +265,7 @@ async function run() {
   });
   await page.reload({ waitUntil: 'networkidle' });
   await page.click('.tab-btn[data-tab="settings"]');
+  await page.click('[data-settings-open="household"]');
 
   await fillJoinForm(page);
   await page.click('#householdJoinBtn');
@@ -286,6 +290,7 @@ async function run() {
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: 'networkidle' });
   await page.click('.tab-btn[data-tab="settings"]');
+  await page.click('[data-settings-open="household"]');
   pairFailNetwork = true;
   await fillJoinForm(page);
   await page.click('#householdJoinBtn');

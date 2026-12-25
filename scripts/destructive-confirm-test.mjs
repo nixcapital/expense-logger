@@ -81,7 +81,7 @@ async function run() {
   });
 
   await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => window.ExpenseLoggerTest && window.ExpenseLoggerTest.APP_VERSION === '2.14.0');
+  await page.waitForFunction(() => window.ExpenseLoggerTest && window.ExpenseLoggerTest.APP_VERSION === '2.15.0');
 
   const seedCats = [
     { id: 'groceries', name: 'Groceries', icon: 'shopping-cart', color: '#4dabf7' },
@@ -187,6 +187,7 @@ async function run() {
   }, many);
   await page.reload({ waitUntil: 'networkidle' });
   await page.click('.tab-btn[data-tab="settings"]');
+  await page.click('[data-settings-open="categories"]');
   const delBtn = page.locator('#categoryList [data-del="groceries"]');
   await delBtn.click();
   await waitScrim(page);
@@ -230,6 +231,7 @@ async function run() {
   });
   await page.reload({ waitUntil: 'networkidle' });
   await page.click('.tab-btn[data-tab="settings"]');
+  await page.click('[data-settings-open="categories"]');
   await page.locator('#categoryList [data-del="other"]').click();
   await waitScrim(page);
   const otherHint = await page.locator('#destructiveConfirmHint').innerText();
@@ -238,6 +240,8 @@ async function run() {
 
   console.log('destructive-confirm-test: clear all two-step cancel');
   const keysBefore = await expenseLoggerKeys(page);
+  await page.click('.settings-page:not([hidden]) [data-settings-back]');
+  await page.click('[data-settings-open="data"]');
   await page.click('#clearAllBtn');
   await waitScrim(page);
   const step1Copy = await page.evaluate(() => ({

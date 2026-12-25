@@ -148,6 +148,7 @@ async function run() {
     }, { categories: CATEGORIES, rows: entries });
     await page.reload({ waitUntil: 'networkidle' });
     await page.click('button[data-tab="settings"]');
+    await page.click('[data-settings-open="data"]');
     await page.click('#exportBtn');
     await page.waitForFunction(() => {
       const cap = window.__elExport;

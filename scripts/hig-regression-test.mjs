@@ -198,6 +198,9 @@ async function run() {
   });
   assert.ok(backupFs === 15, 'backup nudge uses 15px Subhead');
 
+  // Settings fits on one tall screen now, so scroll it in a short window.
+  const tall = page.viewportSize();
+  await page.setViewportSize({ width: tall.width, height: 560 });
   const compactAfterScroll = await page.evaluate(async () => {
     const wrap = document.querySelector('#tab-settings .screen-header-wrap');
     window.scrollTo(0, 600);
@@ -205,6 +208,7 @@ async function run() {
     return wrap.classList.contains('compact');
   });
   assert.ok(compactAfterScroll, 'settings large title collapses after scroll');
+  await page.setViewportSize(tall);
 
   await page.evaluate(() => {
     localStorage.setItem('expenseLogger.meta.v1', JSON.stringify({ forecastCushion: 600 }));
