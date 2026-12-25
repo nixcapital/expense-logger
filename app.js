@@ -63,6 +63,7 @@
   var APP_VERSION = '2.7.1';
   var BACKUP_FORMAT = 2;
   var BACKUP_FORMAT_LEGACY = 1;
+  var BACKUP_FORMAT_FULL = 3; // format 2 plus receipt photos
   var DEFAULT_ACCOUNT_CHECKING = 'acct-checking';
   var DEFAULT_ACCOUNT_CHASE = 'acct-chase';
   var MS_DAY = 86400000;
@@ -222,6 +223,9 @@
         r.onerror = function () { reject(r.error); };
       });
     });
+  }
+  function isDataURL(v) {
+    return typeof v === 'string' && v.indexOf('data:') === 0;
   }
   // Swap every stored photo in one transaction: all of it happens, or none.
   function idbReplaceAll(records) {
@@ -1548,6 +1552,16 @@
   }
 
   /** Meta for a restored data set: only the device-owned backup fields survive. */
+  /** The full backup: everything in format 2 plus receipt photos. The household copy stays on format 2. */
+  function buildFullBackupDocument() {
+    return idbAll().then(function (receipts) {
+      var doc = buildBackupDocument();
+      doc.backupFormat = BACKUP_FORMAT_FULL;
+      doc.receipts = receiptMapForEntries(receipts);
+      return doc;
+    });
+  }
+
   // The backup's own cushion wins; older backups without one keep this device's.
   function cushionFromBackup(backupStorage) {
     try {
@@ -1625,7 +1639,7 @@
 
   function validateBackupDocument(data) {
     if (!data || typeof data !== 'object') return { ok: false, error: 'Invalid backup format' };
-    if (data.backupFormat !== BACKUP_FORMAT && data.backupFormat !== BACKUP_FORMAT_LEGACY) {
+    if ([BACKUP_FORMAT_LEGACY, BACKUP_FORMAT, BACKUP_FORMAT_FULL].indexOf(data.backupFormat) === -1) {
       return { ok: false, error: 'Unsupported backup version' };
     }
     if (!data.storage || typeof data.storage !== 'object') return { ok: false, error: 'Missing storage data' };
@@ -1656,7 +1670,15 @@
       // Rows that all fail to load would restore as an empty list.
       if (parts[i][3] && val.length && !val.some(parts[i][3])) return bad;
     }
-    return { ok: true, summary: summarizeBackupStorage(data.storage) };
+    var summary = summarizeBackupStorage(data.storage);
+    if (data.backupFormat === BACKUP_FORMAT_FULL) {
+      var photos = data.receipts;
+      var photosOk = photos && typeof photos === 'object' && !Array.isArray(photos)
+        && Object.keys(photos).every(function (id) { return isDataURL(photos[id]); });
+      if (!photosOk) return { ok: false, error: 'Corrupt receipt photos' };
+      summary.photoCount = Object.keys(photos).length;
+    }
+    return { ok: true, summary: summary };
   }
 
   /**
@@ -1823,12 +1845,19 @@
   }
 
   function runBackupExport() {
-    var doc = buildBackupDocument();
-    var json = JSON.stringify(doc);
-    var blob = new Blob([json], { type: 'application/json' });
-    var filename = 'expense-logger-backup-' + localDateStamp() + '.json';
-    shareOrDownload(blob, filename, 'application/json');
-    recordBackupTime();
+    var photosLeftOut = false;
+    return buildFullBackupDocument().catch(function () {
+      photosLeftOut = true;
+      return buildBackupDocument();
+    }).then(function (doc) {
+      var blob = new Blob([JSON.stringify(doc)], { type: 'application/json' });
+      return shareOrDownload(blob, 'expense-logger-backup-' + localDateStamp() + '.json', 'application/json');
+    }).then(function (saved) {
+      if (!saved) return false;
+      recordBackupTime();
+      if (photosLeftOut) toast('Backed up without receipt photos. They could not be read.');
+      return true;
+    });
   }
 
   function formatBackupDateRange(minTs, maxTs) {
@@ -1853,6 +1882,18 @@
     }, 12000);
   }
 
+  /** Adds the backup's photos to the ones on this device. Backups without photos leave them alone. */
+  function restoreBackupPhotos(doc, onDevice) {
+    if (doc.backupFormat !== BACKUP_FORMAT_FULL || !doc.receipts) return Promise.resolve();
+    var fromBackup = Object.keys(doc.receipts).map(function (id) {
+      return { id: 'receipt:' + id, dataURL: doc.receipts[id], ts: Date.now() };
+    });
+    var kept = onDevice.filter(function (rec) {
+      return rec && rec.id && !Object.prototype.hasOwnProperty.call(doc.receipts, rec.id.replace(/^receipt:/, ''));
+    });
+    return idbReplaceAll(kept.concat(fromBackup));
+  }
+
   function commitBackupRestore(doc) {
     return idbAll().then(function (receipts) {
       var deviceMetaKeep = pickDeviceBackupMeta(loadMetaObj());
@@ -1864,6 +1905,15 @@
         toast('Restore failed: storage is full. Your data is unchanged');
         return false;
       }
+      return restoreBackupPhotos(doc, undoSnapshot.receipts).then(function () {
+        return undoSnapshot;
+      }, function () {
+        applyStorageSnapshot(undoSnapshot.storage);
+        toast('Restore failed: receipt photos could not be saved. Your data is unchanged');
+        return false;
+      });
+    }).then(function (undoSnapshot) {
+      if (!undoSnapshot) return false;
       pendingRestoreUndo = undoSnapshot;
       reloadAllStateFromStorage();
       buildCategoryButtons();
@@ -7673,7 +7723,7 @@
     var map = {};
     receipts.forEach(function (r) {
       // If the expenses could not be read, keep every photo.
-      if (r && r.id && r.id.indexOf('receipt:') === 0 && (ids[r.id] || storageGuard.entries)) map[r.id.slice(8)] = r.dataURL;
+      if (r && r.id && r.id.indexOf('receipt:') === 0 && (ids[r.id] || storageGuard.entries) && isDataURL(r.dataURL)) map[r.id.slice(8)] = r.dataURL;
     });
     return map;
   }
@@ -7699,17 +7749,22 @@
     });
   }
 
+  /** Resolves true once the file is shared or downloaded, false if the share sheet was closed. */
   function shareOrDownload(blob, filename, mimeType) {
     var nav = window.navigator;
     var file = null;
     try { file = new File([blob], filename, { type: mimeType }); } catch (e) { file = null; }
     if (file && nav.canShare && nav.canShare({ files: [file] })) {
-      nav.share({ files: [file], title: 'Expense Export', text: 'My expenses' }).catch(function () {
+      return nav.share({ files: [file], title: 'Expense Export', text: 'My expenses' }).then(function () {
+        return true;
+      }, function (err) {
+        if (err && err.name === 'AbortError') return false; // share sheet closed on purpose
         downloadBlob(blob, filename);
+        return true;
       });
-      return;
     }
     downloadBlob(blob, filename);
+    return Promise.resolve(true);
   }
   function downloadBlob(blob, filename) {
     var url = URL.createObjectURL(blob);
@@ -7734,6 +7789,21 @@
   $('exportJsonBtn').addEventListener('click', exportJSON);
   var $backupDataBtn = $('backupDataBtn');
   if ($backupDataBtn) $backupDataBtn.addEventListener('click', runBackupExport);
+  function openBackupRestoreConfirm(data) {
+    var check = validateBackupDocument(data);
+    if (!check.ok) { toast(check.error || 'Invalid backup'); return; }
+    pendingBackupRestore = data;
+    if ($backupRestoreSummary && check.summary) {
+      var s = check.summary;
+      $backupRestoreSummary.innerHTML =
+        '<p class="hint">This will replace all data on this device.</p>'
+        + '<div class="summary-row"><span class="label">Entries</span><span class="value">' + s.entryCount + '</span></div>'
+        + '<div class="summary-row"><span class="label">Date range</span><span class="value">' + formatBackupDateRange(s.minTs, s.maxTs) + '</span></div>'
+        + '<div class="summary-row"><span class="label">Categories</span><span class="value">' + formatCategorySummaryLabel(s) + '</span></div>'
+        + '<div class="summary-row"><span class="label">Receipt photos</span><span class="value">' + (s.photoCount == null ? 'Not in this backup' : s.photoCount) + '</span></div>';
+    }
+    if ($backupRestoreModal) $backupRestoreModal.classList.add('show');
+  }
   var $backupFileInput = $('backupFileInput');
   if ($backupFileInput) {
     $backupFileInput.addEventListener('change', function (ev) {
@@ -7745,18 +7815,7 @@
         var data;
         try { data = JSON.parse(e.target.result); }
         catch (err) { toast('Invalid backup file'); return; }
-        var check = validateBackupDocument(data);
-        if (!check.ok) { toast(check.error || 'Invalid backup'); return; }
-        pendingBackupRestore = data;
-        if ($backupRestoreSummary && check.summary) {
-          var s = check.summary;
-          $backupRestoreSummary.innerHTML =
-            '<p class="hint">This will replace all data on this device.</p>'
-            + '<div class="summary-row"><span class="label">Entries</span><span class="value">' + s.entryCount + '</span></div>'
-            + '<div class="summary-row"><span class="label">Date range</span><span class="value">' + formatBackupDateRange(s.minTs, s.maxTs) + '</span></div>'
-            + '<div class="summary-row"><span class="label">Categories</span><span class="value">' + formatCategorySummaryLabel(s) + '</span></div>';
-        }
-        if ($backupRestoreModal) $backupRestoreModal.classList.add('show');
+        openBackupRestoreConfirm(data);
       };
       reader.readAsText(f);
     });
@@ -7837,8 +7896,12 @@
     if (!f) return;
     var reader = new FileReader();
     reader.onload = function (e) {
-      try { importJSON(JSON.parse(e.target.result)); }
-      catch (err) { toast('Invalid JSON file'); }
+      try {
+        var data = JSON.parse(e.target.result);
+        // A full backup picked here is restored, not merged.
+        if (data && data.backupFormat && data.storage) openBackupRestoreConfirm(data);
+        else importJSON(data);
+      } catch (err) { toast('Invalid JSON file'); }
       ev.target.value = '';
     };
     reader.readAsText(f);
@@ -7852,7 +7915,7 @@
     var photos = data.receipts && typeof data.receipts === 'object' ? data.receipts : {};
     return Promise.all(Object.keys(photos).map(function (entryId) {
       var dataURL = photos[entryId];
-      if (typeof dataURL !== 'string' || dataURL.indexOf('data:') !== 0) return null;
+      if (!isDataURL(dataURL)) return null;
       return idbPut({ id: 'receipt:' + entryId, dataURL: dataURL, ts: Date.now() })
         .then(function () { photoIds[entryId] = true; }).catch(function () {});
     })).then(function () {
@@ -11304,6 +11367,7 @@
 
   window.ExpenseLoggerBackup = {
     buildBackupDocument: buildBackupDocument,
+    buildFullBackupDocument: buildFullBackupDocument,
     buildBackupStorageSnapshot: buildBackupStorageSnapshot,
     validateBackupDocument: validateBackupDocument,
     applyStorageSnapshot: applyStorageSnapshot,

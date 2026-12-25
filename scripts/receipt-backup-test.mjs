@@ -1,5 +1,5 @@
 /**
- * Receipt photos through delete, restore, undo and export (#143). Fake data only.
+ * Receipt photos through delete, restore, undo and export (#143, #144). Fake data only.
  * Run: node scripts/receipt-backup-test.mjs   (EL_ROOT to test another checkout)
  */
 import { chromium } from 'playwright';
@@ -14,6 +14,7 @@ const ROOT = process.env.EL_ROOT || resolve(dirname(fileURLToPath(import.meta.ur
 const ENTRIES = 'expenseLogger.entries.v1';
 const CATS = 'expenseLogger.categories.v1';
 const ACCOUNTS = 'expenseLogger.accounts.v1';
+const META = 'expenseLogger.meta.v1';
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
 
 const server = createServer((req, res) => {
@@ -165,6 +166,76 @@ async function run() {
     await page.waitForTimeout(400);
     assert.deepStrictEqual(await photos(), ['e1', 'e2']);
     assert.strictEqual(JSON.parse(await raw(ENTRIES)).length, 2, 'ledger is back');
+  });
+
+  const tapBackup = () => page.evaluate(() => document.getElementById('backupDataBtn').click());
+  const lastBackup = async () => JSON.parse((await raw(META)) || '{}').lastBackupAt;
+  const restore = (doc) => page.evaluate((d) => window.ExpenseLoggerBackup.commitBackupRestore(d), doc);
+
+  await check('a full backup restores the ledger and photos on another phone', async () => {
+    await fresh(seed);
+    await setPhotos(['e1', 'e2', 'gone']);
+    await fakeShare('ok');
+    await tapBackup();
+    const doc = await lastShared();
+    assert.strictEqual(doc.backupFormat, 3);
+    assert.deepStrictEqual(Object.keys(doc.receipts), ['e1', 'e2']);
+    assert.ok(!Object.keys(doc.storage).some((k) => /sync\.v1|household/i.test(k)), 'no pairing or household keys');
+    await page.waitForFunction((k) => /lastBackupAt/.test(localStorage.getItem(k) || ''), META);
+
+    await fresh({ [CATS]: cats, [ENTRIES]: [], [ACCOUNTS]: accounts });
+    await setPhotos([]);
+    // Picked through "Import expenses from JSON": still opens the restore sheet.
+    await page.locator('#jsonFileInput').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) });
+    await page.waitForSelector('#backupRestoreModal.show');
+    assert.match(await page.textContent('#backupRestoreModal'), /Receipt photos\s*2/);
+    await page.evaluate(() => document.getElementById('backupRestoreConfirmBtn').click());
+    await page.waitForFunction(() => window.ExpenseLoggerTest.getState().entries.length === 2);
+    assert.deepStrictEqual(await photos(), ['e1', 'e2']);
+    await page.evaluate(() => document.getElementById('undoBtn').click());
+    await page.waitForTimeout(300);
+    assert.deepStrictEqual(await photos(), [], 'undo takes the photos back out');
+    assert.strictEqual(JSON.parse(await raw(ENTRIES)).length, 0);
+  });
+
+  await check('closing the share sheet is not a backup', async () => {
+    await fresh(seed);
+    await fakeShare('AbortError');
+    await tapBackup();
+    await lastShared();
+    await page.waitForTimeout(200);
+    assert.strictEqual(await lastBackup(), undefined);
+    assert.strictEqual(await page.evaluate(() => window.downloads), 0, 'no surprise download');
+  });
+
+  await check('a share that fails downloads the file instead', async () => {
+    await fresh(seed);
+    await fakeShare('NotAllowedError');
+    await tapBackup();
+    await page.waitForFunction(() => window.downloads === 1);
+    await page.waitForFunction((k) => /lastBackupAt/.test(localStorage.getItem(k) || ''), META);
+  });
+
+  await check('if the photos cannot be stored, the restore changes nothing', async () => {
+    await fresh(seed);
+    await setPhotos(['e1']);
+    const before = await raw(ENTRIES);
+    await page.evaluate(() => {
+      const real = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (rec) { const q = real.call(this, rec); this.transaction.abort(); return q; };
+    });
+    const ok = await restore({ backupFormat: 3, receipts: { n1: 'data:image/png;base64,n1' },
+      storage: { [ENTRIES]: JSON.stringify([{ ...entry, id: 'n1' }]), [CATS]: JSON.stringify(cats) } });
+    assert.strictEqual(ok, false);
+    assert.strictEqual(await raw(ENTRIES), before);
+    assert.deepStrictEqual(await photos(), ['e1']);
+    assert.match(await toastText(), /Restore failed/);
+  });
+
+  await check('the household copy has no photos', async () => {
+    const d = await page.evaluate(() => window.ExpenseLoggerBackup.buildBackupDocument());
+    assert.strictEqual(d.backupFormat, 2);
+    assert.strictEqual(d.receipts, undefined);
   });
 
   assert.deepStrictEqual(pageErrors, [], 'no page errors');

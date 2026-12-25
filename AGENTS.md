@@ -21,7 +21,7 @@ Expense Logger is a personal expense tracker: a static PWA with no build step, n
 ## Code rules
 
 - Global scripts, not ES modules (the Node test scripts are the exception). No libraries, bundler, or `package.json` unless a task explicitly says so.
-- Data is stored under `expenseLogger.*` keys. Never rename a key; migrate if a shape changes. Old backup formats (`BACKUP_FORMAT` 1 and 2) must still restore. New fields are optional.
+- Data is stored under `expenseLogger.*` keys. Never rename a key; migrate if a shape changes. Old backup formats (`backupFormat` 1, 2 and 3; 3 adds receipt photos) must still restore. New fields are optional.
 - Passcode lock was removed on purpose. Do not bring it back.
 - No analytics or account sync. The one allowed server is the Plaid Worker in `worker/` (plan: #46). It may have its own `wrangler.toml` and tests (`node worker/test/*.mjs`) but still no framework. Plaid secrets live only in Worker secrets, never in the repo, and build work uses Plaid Sandbox and fake data only.
 - `expenseLogger.sync.v1` (the device token) must never appear in a backup or export.
